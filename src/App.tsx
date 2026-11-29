@@ -14,6 +14,7 @@ import SleepPage from './pages/Sleep'
 import StatsPage from './pages/Stats'
 import GearPage from './pages/Gear'
 import WeightPage from './pages/Weight'
+import ActivityComparison from './pages/ActivityComparison'
 
 export default function App() {
   const loadActivities = useActivityStore(s => s.loadActivities)
@@ -112,6 +113,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/activities" element={<Activities />} />
+            <Route path="/compare" element={<ActivityComparison />} />
             <Route path="/activity/:id" element={<ActivityDetailPage />} />
             <Route path="/fitness" element={<FitnessChartPage />} />
             <Route path="/zones" element={<ZoneAnalysis />} />

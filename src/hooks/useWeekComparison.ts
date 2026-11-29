@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useActivityStore } from '../stores/activityStore'
 import { estimateTSS } from '../utils/calculations'
-import { startOfWeek, endOfWeek } from '../utils/date'
+import { startOfWeek } from '../utils/date'
 import type { ActivitySummary } from '../types/garmin'
 
 export interface WeekTotals {
@@ -11,6 +11,7 @@ export interface WeekTotals {
   tss: number
   elevation: number  // m
   calories: number
+  averageHR: number
 }
 
 export interface WeekComparisonData {
@@ -21,6 +22,8 @@ export interface WeekComparisonData {
 }
 
 function sumWeek(acts: ActivitySummary[], settings: ReturnType<typeof useActivityStore.getState>['settings']): WeekTotals {
+  const withHR = acts.filter(a => a.avgHR > 0)
+  const hrDuration = withHR.reduce((s, a) => s + a.duration, 0)
   return {
     count: acts.length,
     distance: acts.reduce((s, a) => s + a.distance, 0),
@@ -28,6 +31,9 @@ function sumWeek(acts: ActivitySummary[], settings: ReturnType<typeof useActivit
     tss: acts.reduce((s, a) => s + estimateTSS(a, settings), 0),
     elevation: acts.reduce((s, a) => s + (a.elevationGain ?? 0), 0),
     calories: acts.reduce((s, a) => s + (a.calories ?? 0), 0),
+    averageHR: hrDuration > 0
+      ? withHR.reduce((s, a) => s + a.avgHR * a.duration, 0) / hrDuration
+      : 0,
   }
 }
 
@@ -42,10 +48,11 @@ export function useWeekComparison(): WeekComparisonData {
 
   const lastWeek = useMemo(() => {
     const mon = startOfWeek(1)
-    const sun = endOfWeek(1)
+    const sameTimeLastWeek = new Date()
+    sameTimeLastWeek.setDate(sameTimeLastWeek.getDate() - 7)
     return activities.filter(a => {
       const t = new Date(a.startTime)
-      return t >= mon && t <= sun
+      return t >= mon && t <= sameTimeLastWeek
     })
   }, [activities])
 

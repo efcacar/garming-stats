@@ -3,14 +3,12 @@ import { useActivityStore } from '../stores/activityStore'
 import { formatDuration, formatPace, sportIcon, sportColor } from '../utils/formatters'
 import { daysAgo } from '../utils/date'
 import { useFitnessHistory } from '../hooks/useFitnessHistory'
-import { useWeekComparison } from '../hooks/useWeekComparison'
 import { useSportVolume as _useSportVolume } from '../hooks/useSportVolume'
 import { useTrainingStreak } from '../hooks/useTrainingStreak'
 import { useZoneDistribution } from '../hooks/useZoneDistribution'
-import { useWeeklyLoad } from '../hooks/useWeeklyLoad'
 import RadialProgress from '../components/RadialProgress'
 import FormBadge from '../components/FormBadge'
-import DeltaBadge from '../components/DeltaBadge'
+import WeeklySummary from '../components/WeeklySummary'
 import {
   AreaChart, Area, XAxis, Tooltip, ResponsiveContainer,
   RadarChart, Radar, PolarGrid, PolarAngleAxis,
@@ -53,11 +51,9 @@ export default function Dashboard() {
   const theme = useActivityStore(s => s.settings.theme)
 
   const { current: fitness, sparkPoints } = useFitnessHistory()
-  const { current: week, previous: lastWeek } = useWeekComparison()
   const { bySport: _sportHours, totalHours: _totalHours, percentages: _percentages } = _useSportVolume(30)
   const streak = useTrainingStreak()
   const { slices: zoneSlices, isAerobicFocused } = useZoneDistribution(30)
-  const weeklyLoad = useWeeklyLoad(16)
 
   if (loading) return <LoadingScreen />
   if (error || activities.length === 0) return <EmptyScreen />
@@ -66,8 +62,6 @@ export default function Dashboard() {
   const ctl = fitness?.ctl ?? 0
   const atl = fitness?.atl ?? 0
   const tsbColor = tsb > 10 ? '#22c55e' : tsb > -5 ? 'var(--color-primary)' : tsb > -15 ? '#eab308' : tsb > -25 ? '#f97316' : '#ef4444'
-  const maxWeekTSS = Math.max(...weeklyLoad.map(w => w.tss), 1)
-
   return (
     <div className="flex-1 overflow-y-auto bg-slate-950">
 
@@ -175,26 +169,7 @@ export default function Dashboard() {
       {/* ── Body ─────────────────────────────────────────────────────────── */}
       <div className="px-6 py-5 space-y-5">
 
-        {/* Week comparison */}
-        <section>
-          <SectionHeader left="Esta semana" right="vs semana anterior" />
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: 'Sesiones',    value: week.count,            prev: lastWeek.count,            fmt: (v: number) => String(v),              unit: '' },
-              { label: 'Distancia',   value: week.distance,         prev: lastWeek.distance,         fmt: (v: number) => v.toFixed(1),           unit: 'km' },
-              { label: 'Tiempo',      value: week.duration / 3600,  prev: lastWeek.duration / 3600,  fmt: (v: number) => v.toFixed(1),           unit: 'h' },
-              { label: 'Carga (TSS)', value: week.tss,              prev: lastWeek.tss,              fmt: (v: number) => Math.round(v).toString(), unit: '' },
-            ].map(({ label, value, prev, fmt, unit }) => (
-              <div key={label} className="bg-slate-800/50 border border-slate-700/40 rounded-xl p-4 hover:border-slate-600/60 transition-colors">
-                <div className="text-xs text-slate-500 uppercase tracking-wider mb-2">{label}</div>
-                <div className="text-2xl font-bold text-slate-100 mb-1">
-                  {fmt(value)}<span className="text-sm text-slate-500 ml-1">{unit}</span>
-                </div>
-                <DeltaBadge value={value - prev} unit={unit ? ` ${unit}` : ''} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <WeeklySummary />
 
         {/* Sport rings + Zone radar */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
