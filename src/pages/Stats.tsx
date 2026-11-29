@@ -2,6 +2,7 @@ import { useMemo, useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useActivityStore } from '../stores/activityStore'
 import { formatDuration, sportIcon, fmtNum } from '../utils/formatters'
+import { startOfWeek } from '../utils/date'
 import type { ActivitySummary } from '../types/garmin'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -239,6 +240,26 @@ export default function StatsPage() {
       month: MONTHS_ES[parseInt(k.slice(5)) - 1] + ' ' + k.slice(2, 4),
       dist: +map[k].toFixed(1),
     }))
+  }, [filtered])
+
+  // ── Weekly distance (last 16 weeks, including the current partial week) ──
+  const weeklyDistanceData = useMemo(() => {
+    const currentWeek = startOfWeek()
+    return Array.from({ length: 16 }, (_, index) => {
+      const weekStart = new Date(currentWeek)
+      weekStart.setDate(currentWeek.getDate() - (15 - index) * 7)
+      const nextWeek = new Date(weekStart)
+      nextWeek.setDate(weekStart.getDate() + 7)
+      const distance = filtered.reduce((sum, activity) => {
+        const startTime = new Date(activity.startTime)
+        return startTime >= weekStart && startTime < nextWeek ? sum + activity.distance : sum
+      }, 0)
+
+      return {
+        week: weekStart.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }),
+        distance: +distance.toFixed(1),
+      }
+    })
   }, [filtered])
 
   // ── Yearly totals ──
@@ -522,6 +543,19 @@ export default function StatsPage() {
             ))}
             <span className="text-xs text-slate-600">Más</span>
           </div>
+        </ExpandableCard>
+
+        {/* Weekly distance */}
+        <ExpandableCard title="Kilómetros por semana · últimas 16 (semana actual parcial)">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={weeklyDistanceData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+              <XAxis dataKey="week" tick={{ fill: '#64748b', fontSize: 9 }} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fill: '#64748b', fontSize: 10 }} tickLine={false} axisLine={false} width={40} unit=" km" />
+              <Tooltip {...TOOLTIP_PROPS} formatter={(value: unknown) => [`${value} km`, 'Distancia']} labelFormatter={label => `Semana del ${label}`} />
+              <Line type="monotone" dataKey="distance" name="Distancia" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 2.5, fill: 'var(--color-primary)' }} />
+            </LineChart>
+          </ResponsiveContainer>
         </ExpandableCard>
 
         {/* Monthly dist + elev */}
