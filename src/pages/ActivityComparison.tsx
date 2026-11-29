@@ -21,7 +21,7 @@ interface Metric {
 
 function activityOption(activity: ActivitySummary): string {
   const distance = activity.distance > 0 ? ` · ${formatDistance(activity.distance, activity.sport)}` : ''
-  return `${formatShortDate(activity.startTime)} · ${activity.title}${distance}`
+  return `${formatShortDate(activity.startTime, true)} · ${activity.title}${distance}`
 }
 
 export default function ActivityComparison() {

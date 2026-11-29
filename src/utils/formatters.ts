@@ -47,9 +47,13 @@ export function formatDate(isoString: string): string {
   return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function formatShortDate(isoString: string): string {
+export function formatShortDate(isoString: string, includeYear = false): string {
   const d = new Date(isoString.slice(0, 10) + 'T00:00:00')
-  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+  return d.toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  })
 }
 
 export function formatRelativeTime(isoString: string): string {
