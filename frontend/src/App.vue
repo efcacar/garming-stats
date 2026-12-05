@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { onUnauthorized } from './api/http'
 import { useAuthStore } from './stores/auth'
 import { useActivityStore } from './stores/activity'
+import Toaster from './components/Toaster.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -21,4 +22,5 @@ onUnmounted(off)
 
 <template>
   <router-view />
+  <Toaster />
 </template>

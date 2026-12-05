@@ -20,7 +20,23 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
     public readonly FakeGarminHandler Garmin = new();
     public readonly FakeAuthClient Auth = new();
     private readonly string _db = "garminstats_test_" + Guid.NewGuid().ToString("N")[..8];
-    private static string PgServer => Environment.GetEnvironmentVariable("TEST_PG") ?? "Host=localhost;Port=55432;Username=garmin;Password=garmin_dev";
+    /// <summary>TEST_PG (server connection string without Database) or, by default, the developer's user-secrets connection string.</summary>
+    private static string PgServer
+    {
+        get
+        {
+            if (Environment.GetEnvironmentVariable("TEST_PG") is { Length: > 0 } env) return env;
+            var id = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute>(typeof(Program).Assembly))?.UserSecretsId;
+            var file = id is null ? null : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".microsoft", "usersecrets", id, "secrets.json");
+            var cs = file is not null && File.Exists(file) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))?["ConnectionStrings:Default"]?.GetValue<string>() : null;
+            if (cs is null) throw new InvalidOperationException("Set TEST_PG or the user-secret ConnectionStrings:Default (see README).");
+            var b = new Npgsql.NpgsqlConnectionStringBuilder(cs); b.Remove("Database");
+            return b.ConnectionString;
+        }
+    }
+    // Throwaway secrets, different on every run: nothing sensitive lives in the repository.
+    private static readonly string TestKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    private static readonly string TestSharedSecret = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -29,6 +45,9 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Sync:DelayScale", "0");
         builder.UseSetting("Security:RefreshReuseGraceSeconds", "0");
         builder.UseSetting("ConnectionStrings:Default", $"{PgServer};Database={_db}");
+        builder.UseSetting("Security:ActiveKeyId", "test");
+        builder.UseSetting("Security:EncryptionKeys:test", TestKey);
+        builder.UseSetting("GarminAuth:Secret", TestSharedSecret);
         builder.ConfigureTestServices(s =>
         {
             s.RemoveAll<IGarminApiFactory>(); s.AddSingleton<IGarminApiFactory>(new FakeApiFactory(Garmin));
@@ -115,6 +134,12 @@ public class IntegrationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Accepted, (await a.PostAsync("/api/sync", null)).StatusCode);
         var status = await f.WaitSyncAsync(a);
+        Assert.Null(status["progress"]); // progress only exists while a sync is running
+        using (var pscope = f.Services.CreateScope())
+        {
+            var conn = await pscope.ServiceProvider.GetRequiredService<AppDbContext>().GarminConnections.AsNoTracking().FirstAsync();
+            Assert.Null(conn.SyncPhase); Assert.Equal(0, conn.SyncDone);
+        }
         Assert.Null(status["lastError"]?.GetValue<string>());
 
         var list = (await a.GetFromJsonAsync<JsonArray>("/api/activities"))!;
@@ -134,6 +159,61 @@ public class IntegrationTests : IAsyncLifetime
 
         var stats = (await a.GetFromJsonAsync<JsonNode>("/api/stats"))!;
         Assert.Equal(2, stats["totalActivities"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Sync_RepairsStoredActivities_ThatLookIncomplete()
+    {
+        var a = await f.NewUserAsync("inc@example.com");
+        Assert.True((await a.PostAsJsonAsync("/api/garmin/connect", new { email = "g@example.com", password = "pw-garmin" })).IsSuccessStatusCode);
+        Assert.True((await a.PostAsync("/api/sync", null)).IsSuccessStatusCode);
+        await f.WaitSyncAsync(a);
+
+        // Simulate an activity saved while Garmin was still processing it: empty summary and unfinished details.
+        long id;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var act = await db.Activities.FirstAsync();
+            id = act.Id;
+            var o = System.Text.Json.Nodes.JsonNode.Parse(act.Summary)!.AsObject(); o["duration"] = 0; act.Summary = o.ToJsonString();
+            (await db.ActivityDetails.FirstAsync(d => d.ActivityId == id)).Complete = false;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True((await a.PostAsync("/api/sync", null)).IsSuccessStatusCode);
+        await f.WaitSyncAsync(a);
+
+        using var scope2 = f.Services.CreateScope();
+        var db2 = scope2.ServiceProvider.GetRequiredService<AppDbContext>();
+        var fixedAct = await db2.Activities.FirstAsync(x => x.Id == id);
+        Assert.Equal(3000, System.Text.Json.Nodes.JsonNode.Parse(fixedAct.Summary)!["duration"]!.GetValue<double>());
+        Assert.True((await db2.ActivityDetails.FirstAsync(d => d.ActivityId == id)).Complete);
+    }
+
+    [Fact]
+    public async Task SyncStatus_ReportsProgress_XofY_WhileDownloadingDetails()
+    {
+        f.Garmin.ActivityIds.Clear();
+        f.Garmin.ActivityIds.AddRange([2001, 2002, 2003, 2004, 2005]);
+        f.Garmin.DetailDelayMs = 150;
+        var a = await f.NewUserAsync("p@example.com");
+        Assert.True((await a.PostAsJsonAsync("/api/garmin/connect", new { email = "g@example.com", password = "pw-garmin" })).IsSuccessStatusCode);
+        Assert.True((await a.PostAsync("/api/sync", null)).IsSuccessStatusCode);
+
+        var seen = new List<(int done, int total)>();
+        for (var i = 0; i < 200; i++)
+        {
+            var s = (await a.GetFromJsonAsync<JsonNode>("/api/sync/status"))!;
+            if (s["progress"] is { } p && p["phase"]!.GetValue<string>() == "details") seen.Add((p["done"]!.GetValue<int>(), p["total"]!.GetValue<int>()));
+            if (!s["syncing"]!.GetValue<bool>()) break;
+            await Task.Delay(40);
+        }
+        Assert.NotEmpty(seen);
+        Assert.All(seen, x => Assert.Equal(5, x.total));
+        Assert.True(seen.Select(x => x.done).Distinct().Count() >= 3, "progress should advance while running");
+        Assert.Equal(seen.Select(x => x.done).OrderBy(x => x), seen.Select(x => x.done)); // never goes backwards
+        Assert.All(seen, x => Assert.InRange(x.done, 0, 5));
     }
 
     [Fact]

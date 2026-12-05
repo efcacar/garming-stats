@@ -28,8 +28,9 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
     {
         var stale = DateTime.UtcNow - StaleLock;
         var n = await db.GarminConnections
-            .Where(c => c.UserId == userId && c.Status == "connected" && (!c.SyncRunning || c.SyncStartedAt < stale))
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, true).SetProperty(c => c.SyncStartedAt, DateTime.UtcNow));
+            .Where(c => c.UserId == userId && c.Status == "connected" && (!c.SyncRunning || c.SyncStartedAt < stale) && !db.Users.Any(u => u.Id == userId && u.IsBlocked))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, true).SetProperty(c => c.SyncStartedAt, DateTime.UtcNow)
+                .SetProperty(c => c.SyncPhase, (string?)null).SetProperty(c => c.SyncDone, 0).SetProperty(c => c.SyncTotal, 0));
         return n == 1;
     }
 
@@ -53,15 +54,16 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "reauth_required"), CancellationToken.None);
         }
         catch (GarminApiException e) { error = e.Message; }
-        catch (OperationCanceledException) { error = "Sincronización cancelada."; }
+        catch (OperationCanceledException) { error = "Sync cancelled."; }
         catch (Exception e)
         {
             log.LogError(e, "Sync failed for user {UserId}", req.UserId);
-            error = "Error inesperado durante la sincronización.";
+            error = "Unexpected error during sync.";
         }
         finally
         {
             var err = error;
+            await ProgressAsync(req.UserId, null, 0, 0);
             var query = db.GarminConnections.Where(c => c.UserId == req.UserId);
             if (err is null)
                 await query.ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, false).SetProperty(c => c.SyncStartedAt, (DateTime?)null)
@@ -73,6 +75,11 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         }
     }
 
+    /// <summary>Publishes sync progress (polled by the UI). Cheap single-row update.</summary>
+    private Task ProgressAsync(Guid userId, string? phase, int done, int total) =>
+        db.GarminConnections.Where(c => c.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncPhase, phase).SetProperty(c => c.SyncDone, done).SetProperty(c => c.SyncTotal, total), CancellationToken.None);
+
     private Task BumpRevisionAsync(Guid userId) =>
         db.GarminConnections.Where(c => c.UserId == userId)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.DataRevision, c => c.DataRevision + 1), CancellationToken.None);
@@ -83,6 +90,14 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         var known = (await db.Activities.AsNoTracking().Where(a => a.UserId == userId).Select(a => a.Id).ToListAsync(ct)).ToHashSet();
         var firstSync = known.Count == 0;
         var newIds = new List<long>();
+
+        // Stored activities that look incomplete (details missing/partial, or a summary saved while Garmin was still processing it)
+        // are re-read from the listing too, so their summary is refreshed and their details are retried.
+        var incomplete = await IncompleteActivitiesAsync(userId, ct);
+        var forceDetail = incomplete.Where(i => i.SummaryIncomplete).Select(i => i.Id).ToHashSet();
+        var stillLooking = incomplete.Select(i => i.Id).ToHashSet();
+        var pages = 0;
+        await ProgressAsync(userId, "listing", 0, 0);
 
         // Newest first. After the first sync we stop at the first page without unknown activities.
         for (var start = 0; ; start += 100)
@@ -98,14 +113,24 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
                 try { summary = NormalizeSummary(raw); } catch (Exception e) { log.LogWarning("Could not normalize an activity: {Message}", e.Message); continue; }
                 if (summary["id"]?.GetValue<double>() is not { } idD || idD <= 0) continue;
                 var id = (long)idD;
-                if (known.Contains(id)) continue;
+                if (known.Contains(id))
+                {
+                    if (stillLooking.Remove(id))
+                    {
+                        await UpsertSummaryAsync(userId, id, summary, ct); // refresh the stored summary
+                        // Only re-download everything if Garmin now has the data; otherwise (e.g. a genuinely empty activity) don't redo it on every sync.
+                        if (!(summary["duration"]?.GetValue<double>() > 0)) forceDetail.Remove(id);
+                    }
+                    continue;
+                }
                 unknownInPage++;
                 await UpsertSummaryAsync(userId, id, summary, ct);
                 known.Add(id);
                 newIds.Add(id);
             }
-            if (newIds.Count > 0) await BumpRevisionAsync(userId);
-            if (page.Count < 100 || (!firstSync && unknownInPage == 0)) break;
+            if (newIds.Count > 0) { await BumpRevisionAsync(userId); await ProgressAsync(userId, "listing", newIds.Count, 0); }
+            // Keep paging while there are new activities, or incomplete stored ones not found yet (bounded: they may no longer exist in Garmin).
+            if (page.Count < 100 || (!firstSync && unknownInPage == 0 && (stillLooking.Count == 0 || ++pages >= MaxIncompletePages))) break;
             await Pause(300, ct);
         }
 
@@ -113,16 +138,39 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         var pending = await db.Activities.AsNoTracking()
             .Where(a => a.UserId == userId && !db.ActivityDetails.Any(d => d.UserId == userId && d.ActivityId == a.Id && d.Complete))
             .OrderByDescending(a => a.StartTime).Select(a => a.Id).ToListAsync(ct);
+        var done = 0;
+        await ProgressAsync(userId, "details", 0, pending.Count);
         foreach (var id in pending)
         {
             ct.ThrowIfCancellationRequested();
-            try { await SyncDetailAsync(api, userId, id, force: false, ct); }
+            try { await SyncDetailAsync(api, userId, id, force: forceDetail.Contains(id), ct); }
             catch (GarminAuthExpiredException) { throw; }
             catch (GarminRateLimitedException) { throw; }
             catch (GarminApiException e) { log.LogWarning("Detail {Id} failed: {Message}", id, e.Message); }
             await BumpRevisionAsync(userId);
+            await ProgressAsync(userId, "details", ++done, pending.Count);
             await Pause(500, ct);
         }
+    }
+
+    private const int MaxIncompletePages = 10;
+
+    private sealed record IncompleteActivity(long Id, bool SummaryIncomplete);
+
+    /// <summary>Activities whose details never finished downloading, or whose stored summary has no duration (saved before Garmin finished processing).</summary>
+    private async Task<List<IncompleteActivity>> IncompleteActivitiesAsync(Guid userId, CancellationToken ct)
+    {
+        var rows = await db.Activities.AsNoTracking().Where(a => a.UserId == userId)
+            .Select(a => new { a.Id, a.Summary, DetailsComplete = db.ActivityDetails.Any(d => d.UserId == userId && d.ActivityId == a.Id && d.Complete) })
+            .ToListAsync(ct);
+        var result = new List<IncompleteActivity>();
+        foreach (var r in rows)
+        {
+            var summaryBad = false;
+            try { summaryBad = !(JsonNode.Parse(r.Summary)?["duration"]?.GetValue<double>() > 0); } catch { summaryBad = true; }
+            if (summaryBad || !r.DetailsComplete) result.Add(new IncompleteActivity(r.Id, summaryBad));
+        }
+        return result;
     }
 
     private async Task UpsertSummaryAsync(Guid userId, long id, JsonObject summary, CancellationToken ct)
@@ -140,7 +188,7 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
     private async Task RefreshOneAsync(GarminApi api, Guid userId, long id, CancellationToken ct)
     {
         if (!await db.Activities.AnyAsync(a => a.UserId == userId && a.Id == id, ct))
-            throw new GarminApiException("Actividad no encontrada.");
+            throw new GarminApiException("Activity not found.");
         await SyncDetailAsync(api, userId, id, force: true, ct);
     }
 
@@ -239,11 +287,20 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
     // ---- Health data, gear, records, thresholds -----------------------------------------------------------------------------
     private async Task SyncHealthAsync(GarminApi api, Guid userId, CancellationToken ct)
     {
-        await Step("records", () => SyncRecordsAsync(api, userId, ct));
-        await Step("sleep", () => SyncSleepAsync(api, userId, ct));
-        await Step("gear", () => SyncGearAsync(api, userId, ct));
-        await Step("weight", () => SyncWeightAsync(api, userId, ct));
-        await Step("thresholds", () => SyncThresholdsAsync(api, userId, ct));
+        var steps = new (string Name, Func<Task> Run)[]
+        {
+            ("records", () => SyncRecordsAsync(api, userId, ct)),
+            ("sleep", () => SyncSleepAsync(api, userId, ct)),
+            ("gear", () => SyncGearAsync(api, userId, ct)),
+            ("weight", () => SyncWeightAsync(api, userId, ct)),
+            ("thresholds", () => SyncThresholdsAsync(api, userId, ct)),
+        };
+        await ProgressAsync(userId, "health", 0, steps.Length);
+        for (var i = 0; i < steps.Length; i++)
+        {
+            await Step(steps[i].Name, steps[i].Run);
+            await ProgressAsync(userId, "health", i + 1, steps.Length);
+        }
     }
 
     private async Task Step(string name, Func<Task> action)
@@ -277,8 +334,8 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
 
     private static (JsonArray running, JsonArray cycling) ParsePersonalRecords(JsonArray? raw)
     {
-        var runMap = new Dictionary<int, (double km, string label)> { [1] = (1, "1 km"), [3] = (5, "5 km"), [4] = (10, "10 km"), [5] = (21.097, "Media Maratón"), [6] = (42.195, "Maratón") };
-        var cycMap = new Dictionary<int, (string label, string kind)> { [8] = ("Ruta más larga", "distance"), [9] = ("Mayor ascenso", "elevation"), [11] = ("40 km", "time") };
+        var runMap = new Dictionary<int, (double km, string label)> { [1] = (1, "1 km"), [3] = (5, "5 km"), [4] = (10, "10 km"), [5] = (21.097, "Half marathon"), [6] = (42.195, "Marathon") };
+        var cycMap = new Dictionary<int, (string label, string kind)> { [8] = ("Longest ride", "distance"), [9] = ("Biggest climb", "elevation"), [11] = ("40 km", "time") };
         var running = new List<(double km, JsonObject o)>(); var cycling = new List<(int type, JsonObject o)>();
         foreach (var pr in raw ?? [])
         {
@@ -302,7 +359,7 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
 
     private async Task<JsonArray> ComputeRunningBestEffortsAsync(Guid userId, CancellationToken ct)
     {
-        (int km, string label)[] targets = [(1, "1 km"), (5, "5 km"), (10, "10 km"), (21, "Media Maratón")];
+        (int km, string label)[] targets = [(1, "1 km"), (5, "5 km"), (10, "10 km"), (21, "Half marathon")];
         var bests = new Dictionary<int, JsonObject>();
         var rows = db.ActivityDetails.AsNoTracking().Where(d => d.UserId == userId && db.Activities.Any(a => a.UserId == userId && a.Id == d.ActivityId && a.Sport == "running"))
             .Select(d => d.Data).AsAsyncEnumerable();
@@ -396,12 +453,15 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         return best is null ? null : Math.Round(best.Value, 1);
     }
 
+    private const int SleepOverlapDays = 2, WeightOverlapDays = 7;
+
     private async Task SyncSleepAsync(GarminApi api, Guid userId, CancellationToken ct, int initialDays = 90)
     {
         var name = await api.GetDisplayNameAsync(ct);
         var today = DateOnly.FromDateTime(DateTime.Now);
         var last = await db.SleepEntries.Where(s => s.UserId == userId).MaxAsync(s => (DateOnly?)s.Date, ct);
-        var start = last is { } l ? l.AddDays(1) : today.AddDays(-(initialDays - 1));
+        // Re-read the last days too: Garmin completes/corrects recent sleep after the fact.
+        var start = last is { } l ? l.AddDays(-SleepOverlapDays) : today.AddDays(-(initialDays - 1));
         for (var day = start; day <= today; day = day.AddDays(1))
         {
             var raw = await api.GetJsonAsync($"wellness-service/wellness/dailySleepData/{name}",
@@ -476,7 +536,8 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         var last = await db.WeightEntries.Where(w => w.UserId == userId).MaxAsync(w => (DateOnly?)w.Date, ct);
-        var start = last is { } l ? l.AddDays(1) : today.AddDays(-(initialDays - 1));
+        // Re-read the last week: weigh-ins can be added or edited afterwards (e.g. synced from a scale later).
+        var start = last is { } l ? l.AddDays(-WeightOverlapDays) : today.AddDays(-(initialDays - 1));
         if (last is null)
         {
             var first = WeightParser.Extract(await api.GetJsonAsync("weight-service/weight/first", null, ct));

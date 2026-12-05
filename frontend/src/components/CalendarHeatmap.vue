@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { ActivitySummary } from '../types/garmin'
+import { t } from '../i18n'
+import { monthNames, dayNames } from '../utils/date'
 
 const props = defineProps<{ activities: ActivitySummary[]; year: number }>()
-const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-const DAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 const tooltip = ref<{ x: number; y: number; text: string } | null>(null)
 const container = ref<HTMLDivElement | null>(null)
@@ -38,7 +38,7 @@ const months = computed(() => Array.from({ length: 12 }, (_, mo) => {
   ]
   const weeks: (string | null)[][] = []
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7).concat(Array<null>(7).fill(null)).slice(0, 7))
-  return { label: MONTHS_ES[mo], weeks }
+  return { label: monthNames()[mo], weeks }
 }))
 
 function onMove(e: MouseEvent, date: string | null) {
@@ -46,9 +46,9 @@ function onMove(e: MouseEvent, date: string | null) {
   const rect = container.value?.getBoundingClientRect()
   if (!rect) return
   const dist = byDay.value[date] ?? 0
-  const dayName = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][new Date(date + 'T00:00:00').getDay()]
+  const dayName = dayNames()[(new Date(date + 'T00:00:00').getDay() + 6) % 7]
   const dd = parseInt(date.split('-')[2])
-  tooltip.value = { x: e.clientX - rect.left, y: e.clientY - rect.top, text: dist > 0 ? `${dayName} ${dd} · ${dist.toFixed(1)} km` : `${dayName} ${dd} · Sin actividad` }
+  tooltip.value = { x: e.clientX - rect.left, y: e.clientY - rect.top, text: dist > 0 ? `${dayName} ${dd} · ${dist.toFixed(1)} km` : `${dayName} ${dd} · ${t('map.noActivity')}` }
 }
 </script>
 
@@ -58,7 +58,7 @@ function onMove(e: MouseEvent, date: string | null) {
     <div class="flex flex-wrap gap-4" @mouseleave="tooltip = null">
       <div v-for="m in months" :key="m.label" class="shrink-0">
         <div class="text-xs text-slate-400 font-medium mb-1.5 text-center">{{ m.label }}</div>
-        <div class="flex gap-1 mb-1"><div v-for="d in DAYS_ES" :key="d" class="w-3 text-center" style="font-size: 8px; color: #475569">{{ d[0] }}</div></div>
+        <div class="flex gap-1 mb-1"><div v-for="d in dayNames()" :key="d" class="w-3 text-center" style="font-size: 8px; color: #475569">{{ d[0] }}</div></div>
         <div class="flex flex-col gap-1">
           <div v-for="(week, wi) in m.weeks" :key="wi" class="flex gap-1">
             <div v-for="(date, di) in week" :key="di" class="w-3 h-3 rounded-sm cursor-default" :style="{ background: date ? cellColor(byDay[date] ?? 0) : 'transparent' }" @mousemove="onMove($event, date)" />

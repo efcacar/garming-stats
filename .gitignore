@@ -18,7 +18,7 @@ dist-ssr
 .env.*.local
 !.env.example
 
-# Tokens de sesión de Garmin (por si se copian al proyecto)
+# Garmin session tokens (in case they get copied into the project)
 .garth/
 
 # Entorno virtual Python (garmin-auth)

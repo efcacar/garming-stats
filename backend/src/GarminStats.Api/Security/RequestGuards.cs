@@ -42,7 +42,7 @@ public sealed class CsrfGuardMiddleware(RequestDelegate next, IConfiguration con
     private static Task Reject(HttpContext ctx)
     {
         ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return ctx.Response.WriteAsJsonAsync(new { error = "Petición no permitida." });
+        return ctx.Response.WriteAsJsonAsync(new { error = "Request not allowed." });
     }
 }
 

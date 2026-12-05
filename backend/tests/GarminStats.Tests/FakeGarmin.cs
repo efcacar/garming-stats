@@ -10,13 +10,15 @@ public sealed class FakeGarminHandler : HttpMessageHandler
 {
     public readonly List<string> Requests = new();
     public List<long> ActivityIds { get; } = [1001, 1002];
+    /// <summary>Slows the per-activity detail download so tests can observe sync progress mid-run.</summary>
+    public int DetailDelayMs { get; set; }
 
     private static string Act(long id) => $$"""
         {"activityId":{{id}},"activityName":"Carrera {{id}}","activityType":{"typeKey":"running"},"startTimeLocal":"2026-11-{{(id % 28 + 1):00}} 08:00:00",
          "distance":10000.0,"duration":3000.0,"averageSpeed":3.3333,"averageHR":150.0,"maxHR":175.0,"calories":700.0,"elevationGain":50.0,"vO2MaxValue":52.0}
         """;
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var pathAndQuery = request.RequestUri!.PathAndQuery;
         lock (Requests) Requests.Add(pathAndQuery);
@@ -25,7 +27,10 @@ public sealed class FakeGarminHandler : HttpMessageHandler
         if (path.EndsWith("/activitylist-service/activities/search/activities"))
             json = "[" + string.Join(",", ActivityIds.OrderByDescending(i => i).Select(Act)) + "]";
         else if (path.EndsWith("/details"))
+        {
+            if (DetailDelayMs > 0) await Task.Delay(DetailDelayMs, ct);
             json = """{"metricDescriptors":[{"key":"sumElapsedDuration","metricsIndex":0},{"key":"directHeartRate","metricsIndex":1},{"key":"sumDistance","metricsIndex":2}],"activityDetailMetrics":[{"metrics":[0,140,0]},{"metrics":[10,150,35]}]}""";
+        }
         else if (path.EndsWith("/splits"))
             json = """{"lapDTOs":[{"lapIndex":1,"distance":1000,"duration":300,"averageSpeed":3.33,"averageHR":150,"elevationGain":5,"elevationLoss":3,"intensityType":"ACTIVE"}]}""";
         else if (path.EndsWith("/hrTimeInZones"))
@@ -44,7 +49,7 @@ public sealed class FakeGarminHandler : HttpMessageHandler
         var resp = json is null
             ? new HttpResponseMessage(HttpStatusCode.NotFound)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-        return Task.FromResult(resp);
+        return resp;
     }
 }
 
@@ -68,5 +73,5 @@ public sealed class FakeAuthClient : IGarminAuthClient
     }
 
     public Task<LoginResult> VerifyMfaAsync(string sessionId, string code, CancellationToken ct) =>
-        code == "000000" ? throw new GarminLoginException("Código de verificación incorrecto.", 401) : Task.FromResult(new LoginResult("ok", Tokens, null));
+        code == "000000" ? throw new GarminLoginException("Incorrect verification code.", 401) : Task.FromResult(new LoginResult("ok", Tokens, null));
 }

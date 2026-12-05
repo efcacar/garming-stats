@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed } from 'vue'
 import type { EChartsOption } from 'echarts'
 import Chart from './Chart.vue'
@@ -10,24 +11,24 @@ const props = defineProps<{ samples: ActivitySample[]; hoveredIndex: number | nu
 const emit = defineEmits<{ hover: [index: number | null] }>()
 
 const METRICS = [
-  { key: 'elevation', label: 'Altimetría', color: '#22c55e', unit: 'm' },
-  { key: 'pace', label: 'Ritmo', color: '#3b82f6', unit: '/km' },
-  { key: 'heartRate', label: 'Frecuencia cardíaca', color: '#ef4444', unit: 'bpm' },
-  { key: 'power', label: 'Potencia', color: '#a78bfa', unit: 'W' },
+  { key: 'elevation', label: t('ch.altimetry'), color: '#22c55e', unit: 'm' },
+  { key: 'pace', label: t('m.pace'), color: '#3b82f6', unit: '/km' },
+  { key: 'heartRate', label: t('ch.hr'), color: '#ef4444', unit: 'bpm' },
+  { key: 'power', label: t('m.power'), color: '#a78bfa', unit: 'W' },
 ] as const
 
 const selected = computed(() => (props.hoveredIndex != null ? props.samples[props.hoveredIndex] : undefined))
 
 function format(key: typeof METRICS[number]['key'], unit: string, n: number) {
-  return key === 'pace' ? formatPace(n) : `${n.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${unit}`
+  return key === 'pace' ? formatPace(n) : `${n.toLocaleString(dateTag(), { maximumFractionDigits: 1 })} ${unit}`
 }
 
 function readout(m: typeof METRICS[number]) {
   const s = selected.value
   if (!s) return ''
   const v = s[m.key]
-  const dist = s.distance != null ? `${s.distance.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km` : 'Sin distancia'
-  return `${formatDuration(s.time)} · ${dist} · ${v != null ? format(m.key, m.unit, v) : 'Sin dato'}`
+  const dist = s.distance != null ? `${s.distance.toLocaleString(dateTag(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km` : t('m.noDistance')
+  return `${formatDuration(s.time)} · ${dist} · ${v != null ? format(m.key, m.unit, v) : t('ch.noValue')}`
 }
 
 const available = (key: typeof METRICS[number]['key']) => props.samples.some(s => s[key] != null)
@@ -76,7 +77,7 @@ function onHover(time: number | null) {
         <h2 class="text-xs font-normal text-slate-500 uppercase tracking-wider">{{ m.label }}</h2>
         <span class="text-slate-300 tabular-nums">{{ readout(m) }}</span>
       </div>
-      <p v-if="!available(m.key)" class="text-xs text-slate-500">Sin datos registrados por Garmin.</p>
+      <p v-if="!available(m.key)" class="text-xs text-slate-500">{{ t('ch.noData') }}</p>
       <Chart :option="option(m)" :height="150" @hover="onHover" />
     </section>
   </div>

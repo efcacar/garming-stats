@@ -113,6 +113,9 @@ namespace GarminStats.Api.Data.Migrations
                     b.Property<bool>("IsAdmin")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
 
@@ -189,11 +192,20 @@ namespace GarminStats.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("SyncDone")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SyncPhase")
+                        .HasColumnType("text");
+
                     b.Property<bool>("SyncRunning")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("SyncStartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SyncTotal")
+                        .HasColumnType("integer");
 
                     b.HasKey("UserId");
 
@@ -237,6 +249,9 @@ namespace GarminStats.Api.Data.Migrations
 
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp with time zone");
@@ -378,6 +393,10 @@ namespace GarminStats.Api.Data.Migrations
 
                     b.Property<DateOnly?>("FtpDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<int>("LthrRunning")
                         .HasColumnType("integer");

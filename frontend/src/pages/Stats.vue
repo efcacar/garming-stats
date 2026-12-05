@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { EChartsOption } from 'echarts'
 import { useActivityStore } from '../stores/activity'
-import { formatDuration, sportIcon, fmtNum } from '../utils/formatters'
-import { startOfWeek } from '../utils/date'
+import { formatDuration, sportIcon, sportLabel, fmtNum } from '../utils/formatters'
+import { startOfWeek, monthNames, dayNames } from '../utils/date'
 import type { Sport } from '../types/garmin'
 import Chart from '../components/Chart.vue'
 import ExpandableCard from '../components/ExpandableCard.vue'
@@ -12,11 +13,8 @@ import CalendarHeatmap from '../components/CalendarHeatmap.vue'
 import YearLegend from '../components/YearLegend.vue'
 import { AXIS, GRID_LINE, axisBase, baseGrid, categoryAxis, cssColor, tooltipStyle, valueAxis } from '../charts/echarts'
 
-const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-const DAYS_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const YEAR_COLORS = ['#60a5fa', '#fb923c', '#4ade80', '#c084fc', '#f87171', '#facc15', '#22d3ee', '#f472b6', '#a3e635', '#2dd4bf']
-const SPORT_LABEL: Record<string, string> = { running: '🏃 Running', cycling: '🚴 Ciclismo', swimming: '🏊 Natación', walking: '🚶 Caminar', strength: '💪 Fuerza', padel: '🎾 Pádel', other: '⚡ Otro' }
-const SPORT_SORT: Record<string, string> = { running: 'Running', cycling: 'Ciclismo', swimming: 'Natación', walking: 'Caminar', strength: 'Fuerza', padel: 'Pádel', other: 'Otro' }
+const sportLabelFull = (s: string) => `${sportIcon(s as Sport)} ${sportLabel(s as Sport)}`
 
 const { activities } = storeToRefs(useActivityStore())
 const selectedSports = ref<Set<Sport>>(new Set())
@@ -32,7 +30,7 @@ const years = computed(() => [...new Set(activities.value.map(a => a.startTime.s
 const yearColorMap = computed(() => new Map([...years.value].reverse().map((y, i) => [y, YEAR_COLORS[i % YEAR_COLORS.length]])))
 const yearColor = (y: string) => yearColorMap.value.get(y) ?? YEAR_COLORS[0]
 const filtered = computed(() => (selectedSports.value.size === 0 ? activities.value : activities.value.filter(a => selectedSports.value.has(a.sport))))
-const sportOptions = computed(() => ['all' as const, ...([...new Set(activities.value.map(a => a.sport))].sort((a, b) => (SPORT_SORT[a] ?? a).localeCompare(SPORT_SORT[b] ?? b, 'es')) as Sport[])])
+const sportOptions = computed(() => ['all' as const, ...([...new Set(activities.value.map(a => a.sport))].sort((a, b) => sportLabel(a as Sport).localeCompare(sportLabel(b as Sport), dateTag())) as Sport[])])
 
 const totals = computed(() => ({
   distance: filtered.value.reduce((s, a) => s + a.distance, 0),
@@ -44,7 +42,7 @@ const totals = computed(() => ({
 const monthlyData = computed(() => {
   const map: Record<string, number> = {}
   for (const a of filtered.value) { const k = a.startTime.slice(0, 7); map[k] = (map[k] ?? 0) + a.distance }
-  return Object.keys(map).sort().slice(-24).map(k => ({ month: `${MONTHS_ES[parseInt(k.slice(5)) - 1]} ${k.slice(2, 4)}`, dist: +map[k].toFixed(1) }))
+  return Object.keys(map).sort().slice(-24).map(k => ({ month: `${monthNames()[parseInt(k.slice(5)) - 1]} ${k.slice(2, 4)}`, dist: +map[k].toFixed(1) }))
 })
 const bestMonth = computed(() => (monthlyData.value.length ? monthlyData.value.reduce((b, m) => (m.dist > b.dist ? m : b)) : null))
 
@@ -56,7 +54,7 @@ const weeklyDistance = computed(() => {
     const next = new Date(start)
     next.setDate(start.getDate() + 7)
     const distance = filtered.value.reduce((sum, a) => { const t = new Date(a.startTime); return t >= start && t < next ? sum + a.distance : sum }, 0)
-    return { week: start.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }), distance: +distance.toFixed(1) }
+    return { week: start.toLocaleDateString(dateTag(), { day: '2-digit', month: '2-digit' }), distance: +distance.toFixed(1) }
   })
 })
 
@@ -74,7 +72,7 @@ const bestYear = computed(() => (yearlyData.value.length ? yearlyData.value.redu
 const dowData = computed(() => {
   const c = [0, 0, 0, 0, 0, 0, 0]
   for (const a of filtered.value) c[(new Date(a.startTime).getDay() + 6) % 7]++
-  return DAYS_ES.map((label, i) => ({ label, count: c[i] }))
+  return dayNames().map((label, i) => ({ label, count: c[i] }))
 })
 const hourData = computed(() => {
   const c = Array.from({ length: 24 }, (_, h) => ({ hour: `${String(h).padStart(2, '0')}h`, count: 0 }))
@@ -111,7 +109,7 @@ const monthly = computed(() => {
     if (a.avgHR) { r.sumHR += a.avgHR; r.cntHR++ }
   }
   const ys = Object.keys(by).sort()
-  const pick = (f: (d: Acc | undefined) => number | null) => Object.fromEntries(ys.map(y => [y, MONTHS_ES.map((_, mo) => f(by[y]?.[mo]))]))
+  const pick = (f: (d: Acc | undefined) => number | null) => Object.fromEntries(ys.map(y => [y, monthNames().map((_, mo) => f(by[y]?.[mo]))]))
   return {
     years: ys,
     dist: pick(d => (d ? +d.dist.toFixed(1) : 0)),
@@ -152,14 +150,14 @@ const cumulative = computed(() => {
 const cumTitle = computed(() => {
   const y = String(new Date().getFullYear())
   const last = cumulative.value.series[y]?.at(-1) ?? 0
-  return `Distancia acumulada al ${cumulative.value.lastDate} · ${y}: ${Number(last).toFixed(0)} km`
+  return t('stats.cumulative', { date: cumulative.value.lastDate, y, km: Number(last).toFixed(0) })
 })
 
 const topByDist = computed(() => [...filtered.value].sort((a, b) => b.distance - a.distance).slice(0, 10))
 const seasonal = computed(() => {
   const m = Array.from({ length: 12 }, () => ({ sum: 0, count: 0 }))
   for (const a of filtered.value) { const mo = parseInt(a.startTime.slice(5, 7)) - 1; m[mo].sum += a.distance; m[mo].count++ }
-  return MONTHS_ES.map((label, i) => ({ label, avg: m[i].count ? +(m[i].sum / m[i].count).toFixed(1) : 0, count: m[i].count }))
+  return monthNames().map((label, i) => ({ label, avg: m[i].count ? +(m[i].sum / m[i].count).toFixed(1) : 0, count: m[i].count }))
 })
 
 // ── ECharts option builders ──
@@ -179,7 +177,7 @@ function yearLines(key: 'dist' | 'elev' | 'time' | 'count' | 'pace' | 'speed' | 
   return {
     animation: false, grid: gridFor(h),
     tooltip: tip((v) => (extra.fmt ? extra.fmt(v) : `${v}${unit}`)),
-    xAxis: categoryAxis(MONTHS_ES, { axisLabel: lblAxis() }),
+    xAxis: categoryAxis(monthNames(), { axisLabel: lblAxis() }),
     yAxis: unitAxis(unit, { scale: key === 'pace' || key === 'speed' || key === 'hr', inverse: !!extra.reversed }),
     series: m.years.filter(y => !hiddenYears.value.has(y)).map(y => ({
       name: y, type: 'line' as const, smooth: true, showSymbol: false, connectNulls: true, data: m[key][y],
@@ -204,10 +202,10 @@ const weeklyOption = (h: number): EChartsOption => {
   const p = cssColor()
   return {
     animation: false, grid: gridFor(h),
-    tooltip: { trigger: 'axis', ...tooltipStyle, formatter: (ps: unknown) => { const x = (ps as { axisValue: string; value: number }[])[0]; return `Semana del ${x.axisValue}<br/>Distancia: ${x.value} km` } },
+    tooltip: { trigger: 'axis', ...tooltipStyle, formatter: (ps: unknown) => { const x = (ps as { axisValue: string; value: number }[])[0]; return t('stats.weekOf', { w: x.axisValue, d: x.value }) } },
     xAxis: categoryAxis(weeklyDistance.value.map(w => w.week), { axisLabel: lblAxis() }),
     yAxis: unitAxis(' km'),
-    series: [{ name: 'Distancia', type: 'line', smooth: true, symbolSize: 5, data: weeklyDistance.value.map(w => w.distance), lineStyle: { width: 2, color: p }, itemStyle: { color: p } }],
+    series: [{ name: t('m.distance'), type: 'line', smooth: true, symbolSize: 5, data: weeklyDistance.value.map(w => w.distance), lineStyle: { width: 2, color: p }, itemStyle: { color: p } }],
   }
 }
 const yearlyOption = (key: 'dist' | 'elev', unit: string, name: string, h: number) =>
@@ -217,7 +215,7 @@ const yearlyCountOption = (h: number): EChartsOption => {
   return {
     animation: false, grid: gridFor(h), tooltip: tip(v => String(v)),
     xAxis: categoryAxis(yearlyData.value.map(y => y.year), { axisLabel: lblAxis(10) }), yAxis: valueAxis(),
-    series: [{ name: 'Actividades', type: 'line', smooth: true, symbolSize: 8, data: yearlyData.value.map(y => y.count), lineStyle: { width: 2, color: p }, itemStyle: { color: p } }],
+    series: [{ name: t('nav.activities'), type: 'line', smooth: true, symbolSize: 8, data: yearlyData.value.map(y => y.count), lineStyle: { width: 2, color: p }, itemStyle: { color: p } }],
   }
 }
 const cumOption = (h: number): EChartsOption => {
@@ -238,12 +236,12 @@ const cumOption = (h: number): EChartsOption => {
 const seasonalOption = (h: number): EChartsOption => {
   const p = cssColor()
   return {
-    animation: false, grid: { ...gridFor(h), right: 8 }, tooltip: tip((v, n) => (n === 'Actividades' ? String(v) : `${v} km`)),
+    animation: false, grid: { ...gridFor(h), right: 8 }, tooltip: tip((v, n) => (n === t('nav.activities') ? String(v) : `${v} km`)),
     xAxis: categoryAxis(seasonal.value.map(s => s.label), { axisLabel: lblAxis(10) }),
     yAxis: [valueAxis(), { type: 'value' as const, ...axisBase, splitLine: { show: false }, axisLabel: { color: AXIS, fontSize: 10, formatter: '{value} km' } }],
     series: [
-      { name: 'Actividades', type: 'bar', yAxisIndex: 0, data: seasonal.value.map(s => s.count), itemStyle: { color: '#334155', borderRadius: [3, 3, 0, 0] } },
-      { name: 'Dist. media (km)', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 6, data: seasonal.value.map(s => s.avg), lineStyle: { width: 2, color: p }, itemStyle: { color: p } },
+      { name: t('nav.activities'), type: 'bar', yAxisIndex: 0, data: seasonal.value.map(s => s.count), itemStyle: { color: '#334155', borderRadius: [3, 3, 0, 0] } },
+      { name: t('stats.avgDistKm'), type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 6, data: seasonal.value.map(s => s.avg), lineStyle: { width: 2, color: p }, itemStyle: { color: p } },
     ],
   }
 }
@@ -251,36 +249,36 @@ void GRID_LINE
 </script>
 
 <template>
-  <div v-if="activities.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">Sin actividades.</div>
+  <div v-if="activities.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">{{ t('stats.none') }}</div>
   <div v-else class="flex-1 p-6 overflow-y-auto">
     <div class="mb-6">
-      <h1 class="text-xl font-bold text-slate-100">Estadísticas</h1>
-      <p class="text-sm text-slate-500 mt-0.5">Resumen global de tu actividad deportiva</p>
+      <h1 class="text-xl font-bold text-slate-100">{{ t('nav.stats') }}</h1>
+      <p class="text-sm text-slate-500 mt-0.5">{{ t('stats.subtitle') }}</p>
       <div class="flex items-center gap-2 mt-4">
-        <span class="text-xs text-slate-500 w-16">Deporte</span>
+        <span class="text-xs text-slate-500 w-16">{{ t('acts.sport') }}</span>
         <div class="flex flex-wrap bg-slate-800 rounded-lg p-0.5 gap-0.5">
           <button v-for="s in sportOptions" :key="s" :aria-pressed="sportActive(s)" class="px-3 py-1.5 rounded-md text-sm transition-colors" :class="sportActive(s) ? 'bg-primary text-white' : 'text-slate-400 hover:text-slate-200'" @click="toggleSport(s)">
-            {{ s === 'all' ? 'Todos' : (SPORT_LABEL[s] ?? '⚡ Otro') }}
+            {{ s === 'all' ? t('acts.all') : sportLabelFull(s) }}
           </button>
         </div>
       </div>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-      <div v-for="[label, value] in ([['Actividades', fmtNum(totals.count)], ['Distancia', `${fmtNum(totals.distance)} km`], ['Tiempo', `${fmtNum(Math.floor(totals.time / 3600))} h`], ['Desnivel +', `${fmtNum(totals.elevation)} m`]] as [string, string][])" :key="label" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center">
+      <div v-for="[label, value] in ([[t('nav.activities'), fmtNum(totals.count)], [t('m.distance'), `${fmtNum(totals.distance)} km`], [t('rec.time'), `${fmtNum(Math.floor(totals.time / 3600))} h`], [t('m.elevPlus'), `${fmtNum(totals.elevation)} m`]] as [string, string][])" :key="label" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center">
         <div class="text-2xl font-bold text-slate-100 tabular-nums">{{ value }}</div>
         <div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">{{ label }}</div>
       </div>
     </div>
 
     <div v-if="bestMonth || longestStreak > 1" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-      <div v-if="bestMonth" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ bestMonth.month }}</div><div class="text-xs text-slate-500 mt-0.5">{{ bestMonth.dist.toFixed(0) }} km</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">Mejor mes</div></div>
-      <div v-if="longestStreak > 1" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ longestStreak }} días</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">Racha más larga</div></div>
-      <div v-if="bestYear" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ bestYear.year }}</div><div class="text-xs text-slate-500 mt-0.5">{{ fmtNum(bestYear.dist) }} km</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">Mejor año</div></div>
+      <div v-if="bestMonth" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ bestMonth.month }}</div><div class="text-xs text-slate-500 mt-0.5">{{ bestMonth.dist.toFixed(0) }} km</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">{{ t('stats.bestMonth') }}</div></div>
+      <div v-if="longestStreak > 1" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ t('stats.daysN', { n: longestStreak }) }}</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">{{ t('stats.longestStreak') }}</div></div>
+      <div v-if="bestYear" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ bestYear.year }}</div><div class="text-xs text-slate-500 mt-0.5">{{ fmtNum(bestYear.dist) }} km</div><div class="text-xs text-slate-500 mt-1 uppercase tracking-wider">{{ t('stats.bestYear') }}</div></div>
     </div>
 
     <div class="space-y-4">
-      <ExpandableCard title="Actividad por día">
+      <ExpandableCard :title="t('stats.perDay')">
         <template #legend>
           <div class="flex bg-slate-900 rounded-lg p-0.5 gap-0.5">
             <button v-for="y in [...years.slice(0, 5)].reverse()" :key="y" class="px-2.5 py-1 rounded-md text-xs transition-colors" :class="calYear === Number(y) ? 'bg-primary text-white' : 'text-slate-400 hover:text-slate-200'" @click="calYear = Number(y)">{{ y }}</button>
@@ -288,17 +286,17 @@ void GRID_LINE
         </template>
         <CalendarHeatmap :activities="filtered" :year="calYear" />
         <div class="flex items-center gap-2 mt-3 justify-end">
-          <span class="text-xs text-slate-600">Menos</span>
+          <span class="text-xs text-slate-600">{{ t('stats.less') }}</span>
           <div v-for="c in ['#1e293b', '#1d4ed8', '#2563eb', 'var(--color-primary)', '#60a5fa']" :key="c" class="w-3 h-3 rounded-sm" :style="{ background: c }" />
-          <span class="text-xs text-slate-600">Más</span>
+          <span class="text-xs text-slate-600">{{ t('stats.more') }}</span>
         </div>
       </ExpandableCard>
 
-      <ExpandableCard v-slot="{ height }" title="Kilómetros por semana · últimas 16 (semana actual parcial)" :height="200"><Chart :option="weeklyOption(height)" :height="height" /></ExpandableCard>
+      <ExpandableCard v-slot="{ height }" :title="t('stats.kmPerWeek')" :height="200"><Chart :option="weeklyOption(height)" :height="height" /></ExpandableCard>
 
       <template v-for="group in [
-        [['Distancia mensual', 'dist', ' km', 200], ['Desnivel mensual', 'elev', ' m', 200]],
-        [['Horas de entrenamiento mensual', 'time', ' h', 180], ['Actividades por mes', 'count', '', 180]],
+        [[t('stats.monthlyDistance'), 'dist', ' km', 200], [t('stats.monthlyElevation'), 'elev', ' m', 200]],
+        [[t('stats.monthlyHours'), 'time', ' h', 180], [t('stats.activitiesPerMonth'), 'count', '', 180]],
       ] as [string, 'dist' | 'elev' | 'time' | 'count', string, number][][]" :key="group[0][1]">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <ExpandableCard v-for="[title, key, unit, h] in group" :key="key" :title="title" :height="h">
@@ -309,8 +307,8 @@ void GRID_LINE
       </template>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ExpandableCard v-slot="{ height }" title="Distancia anual" :height="200"><Chart :option="yearlyOption('dist', ' km', 'Distancia', height)" :height="height" /></ExpandableCard>
-        <ExpandableCard v-slot="{ height }" title="Desnivel anual" :height="200"><Chart :option="yearlyOption('elev', ' m', 'Desnivel', height)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.yearDistance')" :height="200"><Chart :option="yearlyOption('dist', ' km', t('m.distance'), height)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.yearElevation')" :height="200"><Chart :option="yearlyOption('elev', ' m', t('m.elevation'), height)" :height="height" /></ExpandableCard>
       </div>
 
       <ExpandableCard v-if="cumulative.dates.length > 1" :title="cumTitle" :height="160">
@@ -319,34 +317,34 @@ void GRID_LINE
       </ExpandableCard>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ExpandableCard v-if="hasData('pace')" title="Ritmo medio mensual · Running" :height="160">
+        <ExpandableCard v-if="hasData('pace')" :title="t('stats.monthlyPace')" :height="160">
           <template #legend><YearLegend :years="monthly.years" :hidden="hiddenYears" :color-of="yearColor" @toggle="toggleYear" /></template>
           <template #default="{ height }"><Chart :option="yearLines('pace', '', height, { reversed: true, fmt: paceFmt })" :height="height" /></template>
         </ExpandableCard>
-        <ExpandableCard v-if="hasData('speed')" title="Velocidad media mensual · Ciclismo" :height="160">
+        <ExpandableCard v-if="hasData('speed')" :title="t('stats.monthlySpeed')" :height="160">
           <template #legend><YearLegend :years="monthly.years" :hidden="hiddenYears" :color-of="yearColor" @toggle="toggleYear" /></template>
           <template #default="{ height }"><Chart :option="yearLines('speed', ' km/h', height)" :height="height" /></template>
         </ExpandableCard>
-        <ExpandableCard v-if="hasData('hr')" title="FC media mensual" :height="160">
+        <ExpandableCard v-if="hasData('hr')" :title="t('stats.monthlyHr')" :height="160">
           <template #legend><YearLegend :years="monthly.years" :hidden="hiddenYears" :color-of="yearColor" @toggle="toggleYear" /></template>
           <template #default="{ height }"><Chart :option="yearLines('hr', ' bpm', height)" :height="height" /></template>
         </ExpandableCard>
       </div>
 
-      <ExpandableCard v-slot="{ height }" title="Patrón estacional · actividades por mes (media histórica)" :height="160"><Chart :option="seasonalOption(height)" :height="height" /></ExpandableCard>
+      <ExpandableCard v-slot="{ height }" :title="t('stats.seasonal')" :height="160"><Chart :option="seasonalOption(height)" :height="height" /></ExpandableCard>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ExpandableCard v-slot="{ height }" title="Actividades por día de la semana" :height="160"><Chart :option="barOption(dowData.map(d => d.label), dowData.map(d => d.count), highlight(dowData.map(d => d.count), '#22c55e'), '', 'Actividades', height)" :height="height" /></ExpandableCard>
-        <ExpandableCard v-slot="{ height }" title="Actividades por hora del día" :height="160"><Chart :option="barOption(hourData.map(d => d.hour), hourData.map(d => d.count), highlight(hourData.map(d => d.count), '#f59e0b'), '', 'Actividades', height, 2)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.byWeekday')" :height="160"><Chart :option="barOption(dowData.map(d => d.label), dowData.map(d => d.count), highlight(dowData.map(d => d.count), '#22c55e'), '', t('nav.activities'), height)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.byHour')" :height="160"><Chart :option="barOption(hourData.map(d => d.hour), hourData.map(d => d.count), highlight(hourData.map(d => d.count), '#f59e0b'), '', t('nav.activities'), height, 2)" :height="height" /></ExpandableCard>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ExpandableCard v-slot="{ height }" title="Distribución de distancias" :height="180"><Chart :option="barOption(distHist.map(d => d.label), distHist.map(d => d.count), '#a855f7', '', 'Actividades', height)" :height="height" /></ExpandableCard>
-        <ExpandableCard v-slot="{ height }" title="Evolución anual de actividades" :height="180"><Chart :option="yearlyCountOption(height)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.distDistribution')" :height="180"><Chart :option="barOption(distHist.map(d => d.label), distHist.map(d => d.count), '#a855f7', '', t('nav.activities'), height)" :height="height" /></ExpandableCard>
+        <ExpandableCard v-slot="{ height }" :title="t('stats.yearlyActivities')" :height="180"><Chart :option="yearlyCountOption(height)" :height="height" /></ExpandableCard>
       </div>
 
       <div v-if="topByDist.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
-        <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">Top 10 actividades por distancia</div>
+        <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">{{ t('stats.top10') }}</div>
         <div class="space-y-2">
           <router-link v-for="(a, i) in topByDist" :key="a.id" :to="`/activity/${a.id}`" class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-slate-700/40 transition-colors group">
             <span class="text-xs text-slate-600 w-5 text-right tabular-nums">{{ i + 1 }}</span>

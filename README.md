@@ -1,88 +1,99 @@
 # Garmin Stats
 
-Panel de estadísticas de entrenamiento de Garmin Connect, multiusuario: actividades con mapa y gráficas sincronizadas, zonas de FC, fitness (CTL/ATL/TSB), récords, sueño, peso, comparación de actividades y resumen semanal.
+A multi-user training statistics dashboard for Garmin Connect: synced activities with maps and charts, heart-rate zones, fitness (CTL/ATL/TSB), personal records, sleep, weight, activity comparison and a weekly summary.
 
-Cada usuario inicia sesión, conecta **su** cuenta de Garmin desde **Ajustes** y sus datos se guardan en PostgreSQL, separados por usuario. No se escribe nada en ficheros.
+Every user signs in, connects **their own** Garmin account from **My account**, and their data is stored in PostgreSQL, separated per user. Nothing is written to files.
 
-| Pieza | Tecnología |
+| Part | Technology |
 | --- | --- |
-| `frontend/` | Vue 3 + Quasar + Pinia + Tailwind v4 + ECharts + Leaflet |
+| `frontend/` | Vue 3 + Pinia + Tailwind v4 + ECharts + Leaflet |
 | `backend/` | ASP.NET Core (.NET 10, minimal APIs) + EF Core + PostgreSQL + ASP.NET Identity |
-| `garmin-auth/` | Microservicio interno (Python/FastAPI + `garminconnect`) **solo para el login de Garmin** |
-| PostgreSQL 17 | Usuarios, ajustes, tokens cifrados, actividades, sueño, peso, material, récords |
+| `garmin-auth/` | Internal microservice (Python/FastAPI + `garminconnect`) **used only for the Garmin login** |
+| PostgreSQL 17 | Users, settings, encrypted tokens, activities, sleep, weight, gear, records |
 
-> ¿Por qué un microservicio Python? El login de Garmin está protegido por Cloudflare/WAF y exige imitar la huella TLS de un cliente móvil; en .NET no hay forma fiable de hacerlo. Ese servicio **solo** hace el login (y el MFA) y devuelve los tokens: toda la sincronización posterior va directa desde .NET contra la API de Garmin con el token.
+> Why a Python microservice? Garmin's login is protected by Cloudflare/WAF and requires mimicking a mobile client's TLS fingerprint, which there is no reliable way to do in .NET. That service does **only** the login (and MFA) and returns the tokens: all later syncing goes straight from .NET to Garmin's API using the token.
 
 ---
 
-## Arranque con Docker
+## Running with Docker
 
 ```bash
 cp .env.example .env
-# rellena las 3 claves (los comandos están en el propio .env.example)
+# fill in the 3 secrets (the commands to generate them are in .env.example itself)
 docker compose up -d --build
 ```
 
-Abre <http://localhost:8080>. La **primera cuenta** que se crea es la de administrador; a partir de ahí **el registro es solo por invitación** (ver abajo). Ve a **Ajustes → Cuenta de Garmin** y conecta.
+Open <http://localhost:8080>. The **first account** created becomes the administrator; from then on **sign-up is invitation-only** (see below). Go to **My account → Garmin account** and connect.
 
-Solo se publica el contenedor `web` (en `127.0.0.1`). La base de datos y el servicio de login de Garmin viven en una red interna sin puertos expuestos. **Para uso real pon delante un proxy con TLS** (Caddy, Traefik, nginx…): la cookie de sesión de producción es `Secure` + `__Host-` y los navegadores solo la aceptan por HTTPS (o `http://localhost`). Ajusta `PUBLIC_ORIGIN` a la URL pública.
+Only the `web` container is published (on `127.0.0.1`). The database and the Garmin login service live on an internal network with no exposed ports. **For real use, put a TLS reverse proxy in front** (Caddy, Traefik, nginx…): the production session cookie is `Secure` + `__Host-`, so browsers only accept it over HTTPS (or `http://localhost`). Set `PUBLIC_ORIGIN` to the public URL.
 
-## Desarrollo
+## Development
 
 ```bash
-# 1. PostgreSQL de desarrollo (puerto 55432 para no chocar con otros)
-docker run -d --name garminstats-pg -p 55432:5432 -e POSTGRES_USER=garmin -e POSTGRES_PASSWORD=garmin_dev -e POSTGRES_DB=garminstats postgres:17-alpine
+# 1. Development PostgreSQL (port 55432 so it doesn't clash with others)
+docker run -d --name garminstats-pg -p 55432:5432 -e POSTGRES_USER=garmin -e POSTGRES_PASSWORD=<choose-a-password> -e POSTGRES_DB=garminstats postgres:17-alpine
 
-# 2. Servicio de login de Garmin
+# 2. Garmin login service
 cd garmin-auth && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-GARMIN_AUTH_SECRET=dev-only-shared-secret-change-me-0123456789 uvicorn main:app --port 8001
+GARMIN_AUTH_SECRET=<secret of at least 32 characters, e.g. $(openssl rand -hex 32)> uvicorn main:app --port 8001
 
-# 3. API (aplica las migraciones al arrancar)
-cd backend && dotnet run --project src/GarminStats.Api --urls http://localhost:5080
+# 3. API (applies migrations on startup). Development secrets are NOT in the repo: they go in user-secrets
+cd backend/src/GarminStats.Api
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=55432;Database=garminstats;Username=garmin;Password=<the password from step 1>"
+dotnet user-secrets set "Security:EncryptionKeys:dev" "$(openssl rand -base64 32)"
+dotnet user-secrets set "GarminAuth:Secret" "<the same value as GARMIN_AUTH_SECRET from step 2>"
+cd ../.. && dotnet run --project src/GarminStats.Api --urls http://localhost:5080
 
-# 4. Frontend (proxy de /api → :5080)
+# 4. Frontend (proxies /api → :5080)
 cd frontend && npm install && npm run dev      # http://localhost:9000
 ```
 
-Tests del backend (usan una BD temporal por test y un Garmin simulado): `cd backend && dotnet test`.
+Backend tests (one throwaway database per test run and a simulated Garmin): `cd backend && dotnet test`. They read the connection string from the `TEST_PG` environment variable (a server connection string without `Database`) or, by default, from the `ConnectionStrings:Default` user-secret.
 Frontend: `npm run typecheck` · `npm run build`.
 
-## Acceso: invitaciones y sesión
+## Access: invitations, accounts and sessions
 
-- **Registro solo por invitación.** El administrador crea invitaciones en **Ajustes → Invitaciones** y comparte el enlace. Cada invitación es de **un solo uso**, está **ligada al email** indicado y **caduca a los 7 días**; en la BD solo se guarda su hash y el enlace se muestra una vez. Sin invitación válida el registro devuelve 403.
-- **No tienes que iniciar sesión cada vez.** La sesión usa dos cookies `HttpOnly` + `SameSite=Strict`: una de acceso de **15 minutos** y un **refresh token** de 30 días que se renueva solo y en silencio al caducar la de acceso. El refresh token **rota** en cada uso (si se reutiliza uno ya usado, se asume robo y se revoca toda la sesión), caduca a los 30 días sin uso y como máximo a los 90 días desde el login, solo viaja a `/api/auth`, y en la BD únicamente se guarda su hash. Al cerrar sesión o cambiar la contraseña se revocan. Ningún token es accesible desde JavaScript.
+- **Invitation-only sign-up.** The administrator creates invitations in **My account → Users and roles → Invite** (choosing whether the person joins as a user or an administrator) and shares the link. Each invitation is **single-use**, **bound to the given email or username** and **expires after 7 days**; only its hash is stored in the database and the link is shown once. Without a valid invitation, sign-up returns 403.
+- **Languages.** The interface is available in Spanish (Castellano), English and Valencian (Valencià). Each person picks theirs in **My account → Profile → Language** (saved to their account; the login page has a selector too and defaults to the browser language). Known API error messages are translated on the client; text that comes straight from Garmin is not translated.
+- **Editing username and email.** Each person can change their name, username and email with the pencil icon in their profile. Changing the username or email requires the current password. You can sign in with either the username or the email, and the email can be removed. Emails are never verified or used to send messages.
+- **Accounts without an email.** An invitation can be bound to a **username** (3–50 characters: letters, numbers, `.`, `-`, `_`) instead of an email; that person signs in with that username. Password recovery goes through an administrator (see below).
+- **Blocking and deleting users.** In the same panel an administrator can **block** a user (their sessions are closed immediately and they cannot sign in, renew a session or sync; they can be unblocked) or **delete** them together with all their data. You cannot block or delete yourself, and at least one active administrator must always remain.
+- **Roles.** There are *administrators* and *users*. The first account is an administrator; administrators can invite and, from **My account → Users and roles**, promote or demote others. At least one administrator must always remain (enforced on the server).
+- **You don't have to sign in every time.** The session uses two `HttpOnly` + `SameSite=Strict` cookies: a **15-minute** access cookie and a 30-day **refresh token** that is silently renewed when the access cookie expires. The refresh token **rotates** on every use (if an already-used one is replayed, theft is assumed and the whole session is revoked), expires after 30 days of inactivity and at most 90 days after sign-in, is only sent to `/api/auth`, and only its hash is stored in the database. Signing out or changing the password revokes them. No token is reachable from JavaScript.
 
-## Cómo se sincroniza
+### Forgotten password
+There is no email delivery and no SMTP dependency. An administrator opens **My account → Users and roles**, clicks **Reset link** next to the user, and shares the link by any channel. The link is single-use and expires after 24 hours; using it sets a new password and closes every session of that user. It works for accounts with or without an email.
 
-- **Sincronizar** (Ajustes o botón del menú): descarga lo nuevo — actividades, detalle (muestras, vueltas, zonas, ruta, material), sueño, peso, material, récords y umbrales.
-- **Refresco individual**: botón ↻ en la página de una actividad; vuelve a descargar solo esa actividad.
-- **Refresco desde fuera**: en Ajustes → *Refresco desde fuera* genera un token personal y llama desde un cron, un atajo, etc.:
+## How syncing works
+
+- **Sync** (My account, or the button in the sidebar; it shows progress, e.g. "Downloading activities 12 / 50"): downloads what is new — activities, details (samples, laps, zones, route, gear), sleep, weight, gear, records and thresholds. Stored activities that look incomplete (unfinished details, or a summary saved with no duration) are re-read and repaired, and the most recent days of sleep and weight are re-read too.
+- **Single refresh**: the ↻ button on an activity's page re-downloads just that activity.
+- **External refresh** (API only, currently without a UI): `POST /api/external/sync` with a personal `gs_…` bearer token loads only the activities that are **not yet** in the system (and completes pending details). Tokens are stored as SHA-256 hashes only.
 
   ```bash
-  curl -X POST https://tu-dominio/api/external/sync -H "Authorization: Bearer gs_xxxxxxxx"
+  curl -X POST https://your-domain/api/external/sync -H "Authorization: Bearer gs_xxxxxxxx"
   ```
 
-  Solo trae las actividades que **aún no están** en el sistema (y completa detalles pendientes). El token se muestra una vez, en la base de datos solo se guarda su hash SHA-256, y se puede revocar.
+Syncs are serialized per user (atomic database lock), spaced out with courtesy pauses, and respect Garmin's rate limit (429).
 
-Las sincronizaciones se serializan por usuario (bloqueo atómico en BD), se espacian con pausas de cortesía y respetan el límite de Garmin (429).
+## Security
 
-## Seguridad
+- **The Garmin password is never stored.** It is used once to sign in and then discarded; only the session tokens are kept.
+- Garmin tokens are encrypted with **AES-256-GCM** (key in `GARMIN_TOKEN_ENCRYPTION_KEY`, kept outside the database, with a *key id* for rotation and the user id as authenticated data). A database dump is useless without that key.
+- The session-cookie keys (Data Protection) also live in the database, encrypted with the same key: there are no files or readable keys in a dump.
+- Passwords use PBKDF2 (Identity), minimum 8 characters, lockout after 5 failed attempts (15 min).
+- `HttpOnly`, `SameSite=Strict`, `Secure` cookie with the `__Host-` prefix; CSRF protection (`X-Requested-With` header + `Origin` check); rate limiting per IP/user on login, Garmin connection, sync and external refresh.
+- Security headers and a strict CSP (only map tiles are allowed), unprivileged containers, read-only filesystem and `cap_drop: ALL`.
+- The Garmin login service requires a shared secret, keeps no state on disk and has no published ports.
+- Each user's data is always filtered by their id; pending MFA sessions are bound to the user who started them.
+- No secrets live in the repository: development secrets use `dotnet user-secrets`, and tests generate throwaway keys on every run.
 
-- **La contraseña de Garmin no se guarda nunca.** Se usa una vez para el login y se descarta; solo se conservan los tokens de sesión.
-- Los tokens de Garmin se cifran con **AES-256-GCM** (clave en `GARMIN_TOKEN_ENCRYPTION_KEY`, fuera de la BD, con *key id* para rotarla y el id de usuario como dato autenticado). Un volcado de la BD no sirve sin esa clave.
-- Las claves de la cookie de sesión (Data Protection) también viven en la BD, cifradas con la misma clave: no hay ficheros ni claves legibles en un volcado.
-- Contraseñas con PBKDF2 (Identity), mínimo 12 caracteres, bloqueo tras 5 intentos fallidos (15 min).
-- Cookie `HttpOnly`, `SameSite=Strict`, `Secure`, prefijo `__Host-`; protección CSRF (cabecera `X-Requested-With` + comprobación de `Origin`); limitación de ritmo por IP/usuario en login, conexión Garmin, sincronización y refresco externo.
-- Cabeceras de seguridad y CSP estricta (solo se permiten los tiles de mapa), contenedores sin privilegios, sistema de ficheros de solo lectura y `cap_drop: ALL`.
-- El servicio de login de Garmin exige un secreto compartido, no guarda estado en disco y no tiene puertos publicados.
-- Los datos de cada usuario se filtran siempre por su id; las sesiones MFA pendientes están ligadas al usuario que las inició.
+### Rotating the encryption key
 
-### Rotar la clave de cifrado
+Add a new key (`Security__EncryptionKeys__k2`), change `Security__ActiveKeyId` to `k2`, and keep `k1` for as long as data is encrypted with it. If you lose every key, users simply have to reconnect their Garmin account.
 
-Añade una clave nueva (`Security__EncryptionKeys__k2`), cambia `Security__ActiveKeyId` a `k2` y conserva `k1` mientras haya datos cifrados con ella. Si pierdes todas las claves, los usuarios solo tienen que volver a conectar su Garmin.
+## Status and known limits
 
-## Estado y límites conocidos
-
-- El login real contra Garmin (incluido el MFA) **no se ha probado con una cuenta real**; la sincronización y el flujo completo están cubiertos por tests con un Garmin simulado. Si Garmin cambia su flujo de login, se actualiza `garmin-auth/requirements.txt` (`garminconnect`) sin tocar el resto.
-- El backend usa la API no oficial de Garmin Connect, que puede cambiar sin aviso.
-- La interfaz se ha comprobado con `vue-tsc`, el build de producción y peticiones a través de nginx; no hay tests automáticos de navegador.
+- The real Garmin login (including MFA) has **not been tested with a real account**; syncing and the full flow are covered by tests with a simulated Garmin. If Garmin changes its login flow, update `garmin-auth/requirements.txt` (`garminconnect`) without touching the rest.
+- The backend uses Garmin Connect's unofficial API, which can change without notice.
+- The interface has been checked with `vue-tsc`, the production build and requests through nginx; there are no automated browser tests.

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed } from 'vue'
 import type { GearItem } from '../types/garmin'
 import { fmtNum, gearTypeLabel } from '../utils/formatters'
 
 const props = defineProps<{ item: GearItem }>()
 const ICONS: Record<string, string> = { Shoes: '👟', Bike: '🚴', Wetsuit: '🤿', Watch: '⌚' }
-const fmtDist = (km: number | null) => (km == null ? '–' : `${km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`)
+const fmtDist = (km: number | null) => (km == null ? '–' : `${km.toLocaleString(dateTag(), { maximumFractionDigits: 1 })} km`)
 
 const icon = computed(() => ICONS[props.item.type] ?? '🏃')
 const retired = computed(() => props.item.status === 'retired' || (props.item.dateEnd != null && props.item.dateEnd < new Date().toISOString().slice(0, 10)))
@@ -22,21 +23,21 @@ const barColor = computed(() => (pct.value == null ? '#22c55e' : pct.value >= 90
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2">
           <div class="text-sm font-semibold text-slate-200 truncate">{{ item.name }}</div>
-          <span v-if="retired" class="text-xs px-1.5 py-0.5 rounded bg-slate-700 text-slate-400 shrink-0">retirado</span>
+          <span v-if="retired" class="text-xs px-1.5 py-0.5 rounded bg-slate-700 text-slate-400 shrink-0">{{ t('gear.retiredLower') }}</span>
         </div>
         <div class="text-xs text-slate-500 mt-0.5">{{ gearTypeLabel(item.type) }}</div>
       </div>
     </div>
 
     <div class="grid grid-cols-2 gap-3 mb-3">
-      <div><div class="text-xs text-slate-500">Distancia</div><div class="text-sm font-mono font-semibold text-slate-200">{{ fmtDist(usedKm) }}</div></div>
-      <div><div class="text-xs text-slate-500">Actividades</div><div class="text-sm font-mono font-semibold text-slate-200">{{ item.totalActivities != null ? fmtNum(item.totalActivities) : '–' }}</div></div>
-      <div v-if="item.dateBegin"><div class="text-xs text-slate-500">Desde</div><div class="text-xs text-slate-400">{{ item.dateBegin }}</div></div>
-      <div v-if="maxKm != null"><div class="text-xs text-slate-500">Vida útil</div><div class="text-xs text-slate-400">{{ fmtDist(maxKm) }}</div></div>
+      <div><div class="text-xs text-slate-500">{{ t('m.distance') }}</div><div class="text-sm font-mono font-semibold text-slate-200">{{ fmtDist(usedKm) }}</div></div>
+      <div><div class="text-xs text-slate-500">{{ t('nav.activities') }}</div><div class="text-sm font-mono font-semibold text-slate-200">{{ item.totalActivities != null ? fmtNum(item.totalActivities) : '–' }}</div></div>
+      <div v-if="item.dateBegin"><div class="text-xs text-slate-500">{{ t('gear.since') }}</div><div class="text-xs text-slate-400">{{ item.dateBegin }}</div></div>
+      <div v-if="maxKm != null"><div class="text-xs text-slate-500">{{ t('gear.life') }}</div><div class="text-xs text-slate-400">{{ fmtDist(maxKm) }}</div></div>
     </div>
 
     <div v-if="pct != null">
-      <div class="flex justify-between text-xs mb-1"><span class="text-slate-500">Desgaste</span><span :style="{ color: barColor }">{{ pct.toFixed(0) }}%</span></div>
+      <div class="flex justify-between text-xs mb-1"><span class="text-slate-500">{{ t('gear.wear') }}</span><span :style="{ color: barColor }">{{ pct.toFixed(0) }}%</span></div>
       <div class="h-1.5 bg-slate-700 rounded-full overflow-hidden"><div class="h-full rounded-full transition-all" :style="{ width: `${pct}%`, background: barColor }" /></div>
     </div>
   </div>

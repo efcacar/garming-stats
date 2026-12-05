@@ -15,7 +15,7 @@ public static class Common
         var results = new List<ValidationResult>();
         if (Validator.TryValidateObject(dto, new ValidationContext(dto), results, validateAllProperties: true)) return null;
         var errors = results
-            .SelectMany(r => (r.MemberNames.Any() ? r.MemberNames : [""]).Select(m => (m, r.ErrorMessage ?? "Inválido")))
+            .SelectMany(r => (r.MemberNames.Any() ? r.MemberNames : [""]).Select(m => (m, r.ErrorMessage ?? "Invalid")))
             .GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.Select(x => x.Item2).ToArray());
         return Results.ValidationProblem(errors);
     }

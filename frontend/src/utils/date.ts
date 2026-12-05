@@ -1,3 +1,4 @@
+import { dateTag } from '../i18n'
 import { differenceInCalendarDays } from 'date-fns'
 
 export function startOfWeek(offsetWeeks = 0): Date {
@@ -33,4 +34,18 @@ export function isoDateOffset(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() - days)
   return d.toISOString().slice(0, 10)
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Short month names (Jan…Dec) in the current language. */
+export function monthNames(): string[] {
+  const f = new Intl.DateTimeFormat(dateTag(), { month: 'short' })
+  return Array.from({ length: 12 }, (_, i) => cap(f.format(new Date(2021, i, 15)).replace('.', '')))
+}
+
+/** Short weekday names starting on Monday, in the current language. */
+export function dayNames(): string[] {
+  const f = new Intl.DateTimeFormat(dateTag(), { weekday: 'short' })
+  return Array.from({ length: 7 }, (_, i) => cap(f.format(new Date(2021, 0, 4 + i)).replace('.', '')))
 }

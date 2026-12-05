@@ -1,17 +1,18 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, ref } from 'vue'
 import { useWeekComparison, type WeekTotals } from '../composables/useWeekComparison'
 import { useActivityStore } from '../stores/activity'
 import DeltaBadge from './DeltaBadge.vue'
 
 const METRICS = [
-  { id: 'count', label: 'Sesiones', value: (w: WeekTotals) => w.count, format: (v: number) => String(v), unit: '' },
-  { id: 'distance', label: 'Distancia', value: (w: WeekTotals) => w.distance, format: (v: number) => v.toFixed(1), unit: ' km' },
-  { id: 'duration', label: 'Tiempo', value: (w: WeekTotals) => w.duration / 3600, format: (v: number) => v.toFixed(1), unit: ' h' },
-  { id: 'tss', label: 'Carga (TSS)', value: (w: WeekTotals) => w.tss, format: (v: number) => String(Math.round(v)), unit: '' },
-  { id: 'elevation', label: 'Desnivel', value: (w: WeekTotals) => w.elevation, format: (v: number) => String(Math.round(v)), unit: ' m' },
-  { id: 'calories', label: 'Calorías', value: (w: WeekTotals) => w.calories, format: (v: number) => String(Math.round(v)), unit: ' kcal' },
-  { id: 'averageHR', label: 'FC media', value: (w: WeekTotals) => w.averageHR, format: (v: number) => String(Math.round(v)), unit: ' bpm' },
+  { id: 'count', label: t('m.sessions'), value: (w: WeekTotals) => w.count, format: (v: number) => String(v), unit: '' },
+  { id: 'distance', label: t('m.distance'), value: (w: WeekTotals) => w.distance, format: (v: number) => v.toFixed(1), unit: ' km' },
+  { id: 'duration', label: t('rec.time'), value: (w: WeekTotals) => w.duration / 3600, format: (v: number) => v.toFixed(1), unit: ' h' },
+  { id: 'tss', label: t('m.tssLoad'), value: (w: WeekTotals) => w.tss, format: (v: number) => String(Math.round(v)), unit: '' },
+  { id: 'elevation', label: t('m.elevation'), value: (w: WeekTotals) => w.elevation, format: (v: number) => String(Math.round(v)), unit: ' m' },
+  { id: 'calories', label: t('m.calories'), value: (w: WeekTotals) => w.calories, format: (v: number) => String(Math.round(v)), unit: ' kcal' },
+  { id: 'averageHR', label: t('m.avgHR'), value: (w: WeekTotals) => w.averageHR, format: (v: number) => String(Math.round(v)), unit: ' bpm' },
 ] as const
 type MetricId = typeof METRICS[number]['id']
 const DEFAULTS: MetricId[] = ['count', 'distance', 'duration', 'tss']
@@ -41,15 +42,15 @@ function toggle(id: MetricId) {
   <section>
     <div class="flex items-center justify-between mb-3">
       <div>
-        <div class="text-xs text-slate-500 uppercase tracking-widest">Resumen semanal</div>
-        <div class="text-xs text-slate-600 mt-1">Semana actual frente a los mismos días de la anterior</div>
+        <div class="text-xs text-slate-500 uppercase tracking-widest">{{ t('ws.title') }}</div>
+        <div class="text-xs text-slate-600 mt-1">{{ t('ws.subtitle') }}</div>
       </div>
       <button type="button" :aria-expanded="customizing" class="text-xs text-primary hover:text-primary/80" @click="customizing = !customizing">
-        {{ customizing ? 'Listo' : 'Personalizar' }}
+        {{ customizing ? t('ws.done') : t('ws.customize') }}
       </button>
     </div>
 
-    <div v-if="customizing" class="flex flex-wrap gap-2 mb-3" aria-label="Métricas del resumen semanal">
+    <div v-if="customizing" class="flex flex-wrap gap-2 mb-3" :aria-label="t('ws.aria')">
       <button
         v-for="m in METRICS" :key="m.id" type="button" :aria-pressed="selected.includes(m.id)"
         class="px-3 py-1.5 rounded-lg border text-xs transition-colors"

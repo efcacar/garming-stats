@@ -1,17 +1,16 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { EChartsOption } from 'echarts'
 import { useActivityStore } from '../stores/activity'
 import type { Sport } from '../types/garmin'
 import { estimateZonesFromHR, HR_ZONE_DEFS, getZoneBPM } from '../utils/calculations'
-import { formatDuration } from '../utils/formatters'
+import { formatDuration, sportIcon, sportLabel } from '../utils/formatters'
 import Chart from '../components/Chart.vue'
 import { baseGrid, categoryAxis, tooltipStyle, valueAxis } from '../charts/echarts'
 
-const SPORT_LABELS: Record<string, string> = {
-  running: '🏃 Running', cycling: '🚴 Ciclismo', swimming: '🏊 Natación', walking: '🚶 Caminar', strength: '💪 Fuerza', padel: '🎾 Pádel', other: '⚡ Otro',
-}
+const sportLabelFull = (s: string) => `${sportIcon(s as Sport)} ${sportLabel(s as Sport)}`
 const { activities, settings } = storeToRefs(useActivityStore())
 const selected = ref<Set<Sport>>(new Set())
 
@@ -28,7 +27,7 @@ const isActive = (s: Sport | 'all') => (s === 'all' ? selected.value.size === 0 
 
 const sportOptions = computed(() => {
   const sports = ([...new Set(activities.value.map(a => a.sport))] as Sport[]).sort((a, b) =>
-    (SPORT_LABELS[a] ?? a).replace(/^\S+\s/, '').localeCompare((SPORT_LABELS[b] ?? b).replace(/^\S+\s/, ''), 'es'))
+    sportLabel(a as Sport).localeCompare(sportLabel(b as Sport), dateTag()))
   return ['all' as const, ...sports]
 })
 const filtered = computed(() => activities.value.filter(a => selected.value.size === 0 || selected.value.has(a.sport)))
@@ -71,13 +70,13 @@ const option = computed<EChartsOption>(() => ({
 <template>
   <div class="flex-1 p-6 overflow-y-auto">
     <div class="mb-6">
-      <h1 class="text-xl font-bold text-slate-100">Análisis de Zonas</h1>
-      <p class="text-sm text-slate-500 mt-0.5">Distribución del tiempo por zonas de FC</p>
+      <h1 class="text-xl font-bold text-slate-100">{{ t('zones.title') }}</h1>
+      <p class="text-sm text-slate-500 mt-0.5">{{ t('zones.subtitle') }}</p>
       <div class="flex items-center gap-2 mt-4">
-        <span class="text-xs text-slate-500 w-16">Deporte</span>
+        <span class="text-xs text-slate-500 w-16">{{ t('acts.sport') }}</span>
         <div class="flex flex-wrap bg-slate-800 rounded-lg p-0.5 gap-0.5">
           <button v-for="s in sportOptions" :key="s" :aria-pressed="isActive(s)" class="px-3 py-1.5 rounded-md text-sm transition-colors" :class="isActive(s) ? 'bg-primary text-white' : 'text-slate-400 hover:text-slate-200'" @click="toggle(s)">
-            {{ s === 'all' ? 'Todos' : (SPORT_LABELS[s] ?? s) }}
+            {{ s === 'all' ? t('acts.all') : sportLabelFull(s) }}
           </button>
         </div>
       </div>
@@ -95,9 +94,9 @@ const option = computed<EChartsOption>(() => ({
     </div>
 
     <div v-if="weekly.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-      <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">Distribución semanal (últimas 24 semanas)</div>
+      <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">{{ t('zones.weekly') }}</div>
       <Chart :option="option" :height="280" />
     </div>
-    <p class="mt-4 text-xs text-slate-600">Zonas estimadas en base a FC media y FCmax configurada ({{ settings.maxHR }} bpm).</p>
+    <p class="mt-4 text-xs text-slate-600">{{ t('zones.estimated', { n: settings.maxHR }) }}</p>
   </div>
 </template>

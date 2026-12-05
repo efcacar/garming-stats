@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useActivityStore } from '../stores/activity'
@@ -23,20 +24,20 @@ const metrics = computed<Metric[]>(() => {
   const f = first.value, s = second.value
   if (!f || !s) return []
   const defs: Metric[] = [
-    { label: 'Distancia', get: a => a.distance, format: v => formatDistance(v, f.sport) },
-    { label: 'Duración', get: a => a.duration, format: formatDuration },
-    { label: 'Frecuencia cardíaca media', get: a => (a.avgHR > 0 ? a.avgHR : null), format: v => `${Math.round(v)} bpm` },
-    { label: 'Desnivel positivo', get: a => a.elevationGain, format: v => `${Math.round(v)} m` },
-    { label: 'Calorías', get: a => (a.calories > 0 ? a.calories : null), format: v => `${Math.round(v)} kcal` },
-    { label: 'Carga estimada (TSS)', get: a => estimateTSS(a, settings.value), format: v => String(Math.round(v)) },
-    { label: 'Efecto aeróbico', get: a => a.aerobicTE, format: v => v.toFixed(1) },
+    { label: t('m.distance'), get: a => a.distance, format: v => formatDistance(v, f.sport) },
+    { label: t('m.duration'), get: a => a.duration, format: formatDuration },
+    { label: t('m.avgHrLong'), get: a => (a.avgHR > 0 ? a.avgHR : null), format: v => `${Math.round(v)} bpm` },
+    { label: t('m.elevGainLong'), get: a => a.elevationGain, format: v => `${Math.round(v)} m` },
+    { label: t('m.calories'), get: a => (a.calories > 0 ? a.calories : null), format: v => `${Math.round(v)} kcal` },
+    { label: t('m.tssLong'), get: a => estimateTSS(a, settings.value), format: v => String(Math.round(v)) },
+    { label: t('m.aerobicEffect'), get: a => a.aerobicTE, format: v => v.toFixed(1) },
   ]
-  if (f.sport === 'running' || f.sport === 'swimming') defs.push({ label: 'Ritmo medio', get: a => a.avgPace, format: formatPace })
+  if (f.sport === 'running' || f.sport === 'swimming') defs.push({ label: t('m.avgPace'), get: a => a.avgPace, format: formatPace })
   if (f.sport === 'cycling') defs.push(
-    { label: 'Velocidad media', get: a => a.avgSpeed, format: v => `${v.toFixed(1)} km/h` },
-    { label: 'Potencia media', get: a => a.avgPower, format: v => `${Math.round(v)} W` })
-  if (f.sport === 'running' || f.sport === 'cycling') defs.push({ label: 'Cadencia media', get: a => a.avgCadence, format: v => `${Math.round(v)} rpm` })
-  if (f.sport === 'running') defs.push({ label: 'VO₂ máx', get: a => a.vo2max, format: v => v.toFixed(1) })
+    { label: t('m.avgSpeed'), get: a => a.avgSpeed, format: v => `${v.toFixed(1)} km/h` },
+    { label: t('m.avgPower'), get: a => a.avgPower, format: v => `${Math.round(v)} W` })
+  if (f.sport === 'running' || f.sport === 'cycling') defs.push({ label: t('m.avgCadence'), get: a => a.avgCadence, format: v => `${Math.round(v)} rpm` })
+  if (f.sport === 'running') defs.push({ label: t('m.vo2max'), get: a => a.vo2max, format: v => v.toFixed(1) })
   if (f.sport === 'swimming') defs.push({ label: 'SWOLF', get: a => a.swolf ?? null, format: v => String(Math.round(v)) })
   return defs.filter(m => m.get(f) != null || m.get(s) != null)
 })
@@ -47,22 +48,22 @@ function variation(a: number | null, b: number | null) {
 </script>
 
 <template>
-  <div v-if="activities.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">Aún no hay actividades para comparar.</div>
+  <div v-if="activities.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">{{ t('cmp.none') }}</div>
   <div v-else class="flex-1 p-6 overflow-y-auto">
-    <h1 class="text-xl font-bold text-slate-100 mb-1">Comparar actividades</h1>
-    <p class="text-sm text-slate-500 mb-6">Elige dos actividades del mismo deporte para comparar sus métricas.</p>
+    <h1 class="text-xl font-bold text-slate-100 mb-1">{{ t('cmp.title') }}</h1>
+    <p class="text-sm text-slate-500 mb-6">{{ t('cmp.subtitle') }}</p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
       <label class="block">
-        <span class="block text-xs text-slate-500 mb-2">Actividad de referencia</span>
+        <span class="block text-xs text-slate-500 mb-2">{{ t('cmp.reference') }}</span>
         <select :value="first?.id" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200" @change="firstId = Number(($event.target as HTMLSelectElement).value)">
           <option v-for="a in activities" :key="a.id" :value="a.id">{{ optionLabel(a) }}</option>
         </select>
       </label>
       <label class="block">
-        <span class="block text-xs text-slate-500 mb-2">Comparar con</span>
+        <span class="block text-xs text-slate-500 mb-2">{{ t('cmp.compareWith') }}</span>
         <select :value="second?.id ?? ''" :disabled="comparable.length === 0" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 disabled:opacity-50" @change="secondId = Number(($event.target as HTMLSelectElement).value)">
-          <option v-if="comparable.length === 0" value="">No hay otra actividad de {{ first ? sportLabel(first.sport) : '' }}</option>
+          <option v-if="comparable.length === 0" value="">{{ t('cmp.noOther', { sport: first ? sportLabel(first.sport) : '' }) }}</option>
           <option v-for="a in comparable" :key="a.id" :value="a.id">{{ optionLabel(a) }}</option>
         </select>
       </label>
@@ -73,15 +74,15 @@ function variation(a: number | null, b: number | null) {
         <router-link v-for="a in [first, second]" :key="a.id" :to="`/activity/${a.id}`" class="bg-slate-900/70 p-4 hover:bg-slate-800 transition-colors">
           <div class="text-xs text-slate-500 mb-1">{{ sportIcon(a.sport) }} {{ formatDate(a.startTime) }}</div>
           <div class="text-sm font-semibold text-slate-100 truncate">{{ a.title }}</div>
-          <div class="text-xs text-primary mt-2">Ver actividad →</div>
+          <div class="text-xs text-primary mt-2">{{ t('cmp.viewActivity') }}</div>
         </router-link>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[620px] text-sm">
           <thead>
             <tr class="border-b border-slate-700/50 text-left text-xs text-slate-500 uppercase tracking-wider">
-              <th class="px-4 py-3 font-medium">Métrica</th><th class="px-4 py-3 font-medium">Referencia</th>
-              <th class="px-4 py-3 font-medium">Comparación</th><th class="px-4 py-3 font-medium">Variación</th>
+              <th class="px-4 py-3 font-medium">{{ t('cmp.metric') }}</th><th class="px-4 py-3 font-medium">{{ t('cmp.refShort') }}</th>
+              <th class="px-4 py-3 font-medium">{{ t('cmp.comparison') }}</th><th class="px-4 py-3 font-medium">{{ t('cmp.variation') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -94,10 +95,10 @@ function variation(a: number | null, b: number | null) {
           </tbody>
         </table>
       </div>
-      <p class="px-4 py-3 text-xs text-slate-600 border-t border-slate-700/40">La variación es porcentual respecto a la actividad de referencia; un valor positivo no implica necesariamente una mejora.</p>
+      <p class="px-4 py-3 text-xs text-slate-600 border-t border-slate-700/40">{{ t('cmp.note') }}</p>
     </div>
     <div v-else class="rounded-xl border border-slate-700/40 bg-slate-800/30 p-6 text-sm text-slate-500">
-      Selecciona dos actividades de {{ first ? sportLabel(first.sport) : 'un mismo deporte' }} para ver la comparación.
+      {{ t('cmp.pickTwo', { sport: first ? sportLabel(first.sport) : t('cmp.sameSport') }) }}
     </div>
   </div>
 </template>

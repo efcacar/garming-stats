@@ -41,8 +41,8 @@ public class GarminApiException(string message, HttpStatusCode? status = null) :
 {
     public HttpStatusCode? Status { get; } = status;
 }
-public sealed class GarminRateLimitedException() : GarminApiException("Garmin está limitando las peticiones. Inténtalo más tarde.", HttpStatusCode.TooManyRequests);
-public sealed class GarminAuthExpiredException() : GarminApiException("La sesión de Garmin ha caducado. Vuelve a conectar tu cuenta en Ajustes.", HttpStatusCode.Unauthorized);
+public sealed class GarminRateLimitedException() : GarminApiException("Garmin is rate-limiting requests. Try again later.", HttpStatusCode.TooManyRequests);
+public sealed class GarminAuthExpiredException() : GarminApiException("The Garmin session has expired. Reconnect your account in My account.", HttpStatusCode.Unauthorized);
 
 /// <summary>
 /// Authenticated client for connectapi.garmin.com. Only talks to hard-coded Garmin hosts and never follows redirects,
@@ -91,9 +91,9 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
             if (resp.StatusCode == HttpStatusCode.TooManyRequests) throw new GarminRateLimitedException();
             if (resp.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new GarminAuthExpiredException();
-            if (!resp.IsSuccessStatusCode) throw new GarminApiException($"No se pudo renovar la sesión de Garmin ({(int)resp.StatusCode}).", resp.StatusCode);
+            if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Could not refresh the Garmin session ({(int)resp.StatusCode}).", resp.StatusCode);
             var data = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct));
-            tokens.DiToken = data?["access_token"]?.GetValue<string>() ?? throw new GarminApiException("Respuesta de renovación no válida.");
+            tokens.DiToken = data?["access_token"]?.GetValue<string>() ?? throw new GarminApiException("Invalid token refresh response.");
             tokens.DiRefreshToken = data["refresh_token"]?.GetValue<string>() ?? tokens.DiRefreshToken;
             await persistTokens(tokens);
         }
@@ -149,7 +149,7 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
         using var resp = await SendAsync(path, query, ct);
         if (resp.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return null;
         if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new GarminAuthExpiredException();
-        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin respondió {(int)resp.StatusCode}.", resp.StatusCode);
+        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin responded {(int)resp.StatusCode}.", resp.StatusCode);
         var body = await resp.Content.ReadAsStringAsync(ct);
         return string.IsNullOrWhiteSpace(body) ? null : JsonNode.Parse(body);
     }
@@ -158,7 +158,7 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
     {
         using var resp = await SendAsync(path, null, ct);
         if (resp.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return null;
-        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin respondió {(int)resp.StatusCode}.", resp.StatusCode);
+        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin responded {(int)resp.StatusCode}.", resp.StatusCode);
         return await resp.Content.ReadAsStringAsync(ct);
     }
 
@@ -166,6 +166,6 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
     {
         if (_displayName is not null) return _displayName;
         var prof = await GetJsonAsync("userprofile-service/socialProfile", null, ct);
-        return _displayName = prof?["displayName"]?.GetValue<string>() ?? throw new GarminApiException("No se pudo leer el perfil de Garmin.");
+        return _displayName = prof?["displayName"]?.GetValue<string>() ?? throw new GarminApiException("Could not read the Garmin profile.");
     }
 }

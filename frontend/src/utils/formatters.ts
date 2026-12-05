@@ -1,18 +1,13 @@
 import type { Sport } from '../types/garmin'
 import { daysAgo } from './date'
+import { t, dateTag } from '../i18n'
 
 export function gearTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    Shoes: 'Zapatillas',
-    Bike: 'Bicicleta',
-    Wetsuit: 'Traje de neopreno',
-    Watch: 'Reloj',
-  }
-  return labels[type] ?? type
+  return ['Shoes', 'Bike', 'Wetsuit', 'Watch'].includes(type) ? t('gear.' + type) : type
 }
 
 export function fmtNum(n: number): string {
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return Math.round(n).toLocaleString(dateTag(), { useGrouping: 'always' } as Intl.NumberFormatOptions)
 }
 
 export function formatPace(secPerKm: number | null): string {
@@ -44,12 +39,12 @@ export function formatElevation(m: number): string {
 
 export function formatDate(isoString: string): string {
   const d = new Date(isoString)
-  return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  return d.toLocaleDateString(dateTag(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function formatShortDate(isoString: string, includeYear = false): string {
   const d = new Date(isoString.slice(0, 10) + 'T00:00:00')
-  return d.toLocaleDateString('es-ES', {
+  return d.toLocaleDateString(dateTag(), {
     day: 'numeric',
     month: 'short',
     ...(includeYear ? { year: 'numeric' } : {}),
@@ -58,25 +53,16 @@ export function formatShortDate(isoString: string, includeYear = false): string 
 
 export function formatRelativeTime(isoString: string): string {
   const days = daysAgo(isoString)
-  if (days === 0) return 'Hoy'
-  if (days === 1) return 'Ayer'
-  if (days < 7) return `Hace ${days} días`
-  if (days < 30) return `Hace ${Math.floor(days / 7)} sem.`
-  if (days < 365) return `Hace ${Math.floor(days / 30)} meses`
-  return `Hace ${Math.floor(days / 365)} años`
+  if (days === 0) return t('rel.today')
+  if (days === 1) return t('rel.yesterday')
+  if (days < 7) return t('rel.days', { n: days })
+  if (days < 30) return t('rel.weeks', { n: Math.floor(days / 7) })
+  if (days < 365) return t('rel.months', { n: Math.floor(days / 30) })
+  return t('rel.years', { n: Math.floor(days / 365) })
 }
 
 export function sportLabel(sport: Sport): string {
-  const labels: Record<Sport, string> = {
-    running: 'Running',
-    cycling: 'Ciclismo',
-    swimming: 'Natación',
-    walking: 'Caminar',
-    strength: 'Fuerza',
-    padel: 'Pádel',
-    other: 'Otro',
-  }
-  return labels[sport] ?? sport
+  return t('sport.' + sport)
 }
 
 export function sportIcon(sport: Sport): string {

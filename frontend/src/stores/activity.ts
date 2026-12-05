@@ -1,20 +1,30 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { api } from '../api/http'
 import type { ActivitySummary, ActivityDetail, GlobalStats, UserSettings, GarminRecords, SleepEntry, GearItem, WeightEntry } from '../types/garmin'
 import { DEFAULT_SETTINGS } from '../types/garmin'
+import { asLocale, setLocale, serverMessage, t } from '../i18n'
+import type { ThemePreference } from '../types/garmin'
 
 function systemTheme(): 'dark' | 'light' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-export function applyTheme(theme: 'dark' | 'light') {
-  document.documentElement.dataset.theme = theme
+/** The theme actually shown (the preference may be 'system'). */
+export const resolvedTheme = ref<'dark' | 'light'>(systemTheme())
+let themePref: ThemePreference = 'system'
+const media = window.matchMedia('(prefers-color-scheme: dark)')
+// Follow the OS/browser setting live while the preference is 'system'.
+media.addEventListener('change', () => { if (themePref === 'system') applyTheme('system') })
+
+export function applyTheme(theme: ThemePreference) {
+  themePref = theme
+  resolvedTheme.value = theme === 'system' ? systemTheme() : theme
+  document.documentElement.dataset.theme = resolvedTheme.value
 }
 
 export function applyPrimaryColor(color: string) {
   document.documentElement.style.setProperty('--color-primary', color)
-  document.documentElement.style.setProperty('--q-primary', color) // keep Quasar components on the same accent
   let el = document.getElementById('primary-color-overrides') as HTMLStyleElement | null
   if (!el) {
     el = document.createElement('style')
@@ -41,7 +51,8 @@ export interface GarminStatus {
   syncing: boolean
 }
 
-export interface SyncStatus { syncing: boolean; dataRevision: number; lastSyncAt: string | null; lastError: string | null; status: string }
+export interface SyncProgress { phase: 'listing' | 'details' | 'health'; done: number; total: number }
+export interface SyncStatus { syncing: boolean; dataRevision: number; lastSyncAt: string | null; lastError: string | null; status: string; progress: SyncProgress | null }
 
 /** Extra, free-form UI preferences stored with the user's settings (e.g. weekly summary metrics). */
 export type UiPreferences = Record<string, unknown>
@@ -61,6 +72,7 @@ export const useActivityStore = defineStore('activity', () => {
 
   const garmin = ref<GarminStatus | null>(null)
   const syncing = ref(false)
+  const progress = ref<SyncProgress | null>(null)
   const syncError = ref<string | null>(null)
   let revision: number | null = null
   let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -95,12 +107,13 @@ export const useActivityStore = defineStore('activity', () => {
 
   async function loadSettings() {
     const data = await optional<UserSettings & { uiPreferences?: UiPreferences }>('/api/settings')
-    if (!data) { applyTheme(systemTheme()); applyPrimaryColor(DEFAULT_SETTINGS.primaryColor); return }
+    if (!data) { applyTheme('system'); applyPrimaryColor(DEFAULT_SETTINGS.primaryColor); return }
     const { uiPreferences: prefs, ...rest } = data
     settings.value = { ...DEFAULT_SETTINGS, ...rest }
     uiPreferences.value = prefs ?? {}
     applyTheme(settings.value.theme)
     applyPrimaryColor(settings.value.primaryColor)
+    setLocale(asLocale(settings.value.language))
   }
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -116,6 +129,7 @@ export const useActivityStore = defineStore('activity', () => {
     settings.value = { ...settings.value, ...s }
     if (s.theme) applyTheme(s.theme)
     if (s.primaryColor) applyPrimaryColor(s.primaryColor)
+    if (s.language) setLocale(s.language)
     scheduleSave()
   }
 
@@ -150,7 +164,7 @@ export const useActivityStore = defineStore('activity', () => {
   function reset() {
     activities.value = []; stats.value = null; records.value = null; sleep.value = []; gear.value = []; weight.value = []
     settings.value = { ...DEFAULT_SETTINGS }; uiPreferences.value = {}; detailCache.value = {}; garmin.value = null
-    revision = null; syncing.value = false; syncError.value = null
+    revision = null; syncing.value = false; progress.value = null; syncError.value = null
     stopPolling()
   }
 
@@ -160,20 +174,21 @@ export const useActivityStore = defineStore('activity', () => {
       const s = await api.get<SyncStatus>('/api/sync/status')
       const wasSyncing = syncing.value
       syncing.value = s.syncing
+      progress.value = s.syncing ? s.progress : null
       if (revision !== s.dataRevision) {
         const first = revision === null
         revision = s.dataRevision
         if (!first) await Promise.all([loadActivities(), loadStats()])
       }
       if (wasSyncing && !s.syncing) {
-        syncError.value = s.lastError
+        syncError.value = s.lastError ? serverMessage(s.lastError) : null
         await Promise.all([loadActivities(), loadStats(), loadRecords(), loadSleep(), loadGear(), loadWeight(), loadSettings(), loadGarminStatus()])
       }
       return s
     } catch { return null }
   }
 
-  function startPolling(interval = 3000) {
+  function startPolling(interval = 2000) {
     if (pollTimer) return
     checkSync()
     pollTimer = setInterval(checkSync, interval)
@@ -200,7 +215,22 @@ export const useActivityStore = defineStore('activity', () => {
     invalidateDetail(id)
   }
 
+  /** "12 / 50" while the total is known. */
+  const progressCounter = computed(() => (progress.value && progress.value.total > 0 ? `${progress.value.done} / ${progress.value.total}` : null))
+  /** Human-readable description of what the running sync is doing. */
+  const progressText = computed(() => {
+    const p = progress.value
+    if (!syncing.value) return ''
+    if (!p) return t('sync.running')
+    if (p.phase === 'listing') return p.done > 0 ? t('sync.listingFound', { n: p.done }) : t('sync.listing')
+    if (p.phase === 'details') return t('sync.details', { done: p.done, total: p.total })
+    return t('sync.health', { done: p.done, total: p.total })
+  })
+  /** 0–100 when determinate, null when the total is unknown. */
+  const progressPct = computed(() => (progress.value && progress.value.total > 0 ? Math.min(100, Math.round((progress.value.done / progress.value.total) * 100)) : null))
+
   return {
+    progress, progressCounter, progressText, progressPct,
     activities, stats, records, sleep, gear, weight, settings, uiPreferences, loading, error, detailCache,
     garmin, syncing, syncError,
     loadActivities, loadStats, loadRecords, loadSleep, loadGear, loadWeight, loadSettings, loadGarminStatus, loadAll, reset,

@@ -1,6 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useActivityStore } from '../stores/activity'
+import { t } from '../i18n'
 import { isoDateOffset, monthKey } from '../utils/date'
 import type { ActivitySummary, Sport } from '../types/garmin'
 
@@ -36,7 +37,7 @@ export function useAerobicEfficiency() {
 
 const IDEAL_PCT: Record<Sport, number> = { running: 35, cycling: 50, swimming: 15, other: 0 } as Record<Sport, number>
 
-export interface SportBalanceRow { sport: string; emoji: string; actual: number; ideal: number; hours: number; gap: number }
+export interface SportBalanceRow { sport: string; key: string; emoji: string; actual: number; ideal: number; hours: number; gap: number }
 
 export function useTriathlonBalance(windowDays: MaybeRefOrGetter<number> = 21) {
   const { activities } = storeToRefs(useActivityStore())
@@ -48,13 +49,13 @@ export function useTriathlonBalance(windowDays: MaybeRefOrGetter<number> = 21) {
     }
     const total = Object.values(hours).reduce((s, h) => s + h, 0) || 1
     return [
-      { sport: 'Running', emoji: '🏃', key: 'running' },
-      { sport: 'Ciclismo', emoji: '🚴', key: 'cycling' },
-      { sport: 'Natación', emoji: '🏊', key: 'swimming' },
+      { sport: t('sport.running'), emoji: '🏃', key: 'running' },
+      { sport: t('sport.cycling'), emoji: '🚴', key: 'cycling' },
+      { sport: t('sport.swimming'), emoji: '🏊', key: 'swimming' },
     ].map(({ sport, emoji, key }) => {
       const actual = Math.round((hours[key] / total) * 100)
       const ideal = IDEAL_PCT[key as Sport]
-      return { sport, emoji, actual, ideal, hours: +hours[key].toFixed(1), gap: actual - ideal }
+      return { sport, key, emoji, actual, ideal, hours: +hours[key].toFixed(1), gap: actual - ideal }
     })
   })
 }

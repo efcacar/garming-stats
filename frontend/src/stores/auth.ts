@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, ApiError } from '../api/http'
+import { locale } from '../i18n'
 
-export interface User { id: string; email: string; displayName: string | null; isAdmin: boolean }
+export interface User { id: string; email: string; userName: string; emailAddress: string | null; displayName: string | null; isAdmin: boolean }
+export interface ProfileChanges { displayName?: string; userName?: string; email?: string; currentPassword?: string }
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
@@ -25,7 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function register(email: string, password: string, displayName?: string, inviteToken?: string) {
-    user.value = await api.post<User>('/api/auth/register', { email, password, displayName: displayName || null, inviteToken: inviteToken || null })
+    user.value = await api.post<User>('/api/auth/register', { email, password, displayName: displayName || null, inviteToken: inviteToken || null, language: locale.value })
     bootstrap.value = false
   }
 
@@ -34,11 +36,17 @@ export const useAuthStore = defineStore('auth', () => {
     try { return (await api.post<{ email: string }>('/api/auth/invitation/check', { token })).email } catch { return null }
   }
 
+  async function resetPassword(userName: string, token: string, newPassword: string) { await api.post('/api/auth/reset-password', { userName, token, newPassword }) }
+
+  async function updateProfile(changes: ProfileChanges) {
+    user.value = await api.put<User>('/api/auth/profile', changes)
+  }
+
   async function logout() {
     try { await api.post('/api/auth/logout') } finally { user.value = null }
   }
 
   function clearSession() { user.value = null }
 
-  return { user, ready, bootstrap, init, login, register, checkInvitation, logout, clearSession }
+  return { user, ready, bootstrap, init, login, register, checkInvitation, resetPassword, updateProfile, logout, clearSession }
 })

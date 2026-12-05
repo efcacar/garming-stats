@@ -60,8 +60,8 @@ def _fail(e: Exception) -> HTTPException:
     if isinstance(e, garminconnect.GarminConnectAuthenticationError):
         return HTTPException(status_code=401, detail="Credenciales de Garmin incorrectas.")
     if isinstance(e, garminconnect.GarminConnectTooManyRequestsError):
-        return HTTPException(status_code=429, detail="Garmin limita los intentos. Espera unos minutos.")
-    return HTTPException(status_code=502, detail="No se pudo completar el inicio de sesión con Garmin.")
+        return HTTPException(status_code=429, detail="Garmin is limiting attempts. Wait a few minutes.")
+    return HTTPException(status_code=502, detail="Could not complete the Garmin sign-in.")
 
 
 @app.get("/health")
@@ -80,7 +80,7 @@ def login(body: LoginIn) -> dict:
         with _lock:
             _purge()
             if len(_pending) >= MAX_PENDING:
-                raise HTTPException(status_code=429, detail="Demasiados inicios de sesión pendientes.")
+                raise HTTPException(status_code=429, detail="Too many pending sign-ins.")
             session_id = secrets.token_urlsafe(32)
             _pending[session_id] = (time.time() + MFA_TTL_SECONDS, api, state)
         return {"status": "mfa_required", "sessionId": session_id}
@@ -93,13 +93,13 @@ def mfa(body: MfaIn) -> dict:
         _purge()
         entry = _pending.get(body.sessionId)
     if entry is None:
-        raise HTTPException(status_code=410, detail="La verificación ha caducado. Inicia el proceso de nuevo.")
+        raise HTTPException(status_code=410, detail="The verification has expired. Start the process again.")
     _, api, state = entry
     try:
         api.resume_login(state, body.code)
     except garminconnect.GarminConnectAuthenticationError:
         # Wrong code: keep the pending session so the user can retry.
-        raise HTTPException(status_code=401, detail="Código de verificación incorrecto.") from None
+        raise HTTPException(status_code=401, detail="Incorrect verification code.") from None
     except Exception as e:  # noqa: BLE001
         with _lock:
             _pending.pop(body.sessionId, None)

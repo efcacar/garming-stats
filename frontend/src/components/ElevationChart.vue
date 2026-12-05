@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed } from 'vue'
 import type { EChartsOption } from 'echarts'
 import Chart from './Chart.vue'
@@ -35,7 +36,7 @@ const option = computed<EChartsOption>(() => {
     grid: { ...baseGrid, top: 4, right: 8, bottom: 0, left: 0 },
     tooltip: { trigger: 'axis', ...tooltipStyle, axisPointer: { type: 'line', lineStyle: { color: '#475569' } }, formatter: (p: unknown) => {
       const item = (p as { value: [number, number] }[])[0]
-      return `${item.value[0]} km<br/>Altitud: ${item.value[1]} m`
+      return t('el.tooltip', { km: item.value[0], m: item.value[1] })
     } },
     xAxis: { ...categoryAxis(data.value.map(d => d.dist), { axisLabel: { color: '#64748b', fontSize: 10, formatter: (v: string) => `${v} km`, interval: Math.max(1, Math.floor(data.value.length / 6)) } }) },
     yAxis: valueAxis({ min: Math.floor(Math.min(...eles) - 5), max: Math.ceil(Math.max(...eles) + 10), axisLabel: { color: '#64748b', fontSize: 10, formatter: '{value}m' } }),
@@ -54,7 +55,7 @@ function onHover(i: number | null) {
 
 <template>
   <div v-if="data.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 mb-6">
-    <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">Altimetría</div>
+    <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('ch.altimetry') }}</div>
     <Chart :option="option" :height="140" @hover="onHover" />
   </div>
 </template>

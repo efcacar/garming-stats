@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed } from 'vue'
 
 const props = defineProps<{ tsb: number }>()
@@ -11,12 +12,12 @@ const PALETTE = {
 } as const
 
 const badge = computed(() => {
-  const t = props.tsb
-  if (t > 10) return { c: PALETTE.emerald, label: '😴 Descansado' }
-  if (t > -5) return { c: PALETTE.blue, label: '✅ Forma óptima' }
-  if (t > -15) return { c: PALETTE.amber, label: '💪 Entrenando fuerte' }
-  if (t > -25) return { c: PALETTE.orange, label: '😓 Acumulando fatiga' }
-  return { c: PALETTE.rose, label: '🔴 Descansa ya' }
+  const v = props.tsb
+  if (v > 10) return { c: PALETTE.emerald, label: t('fit.rested') }
+  if (v > -5) return { c: PALETTE.blue, label: t('form.optimal') }
+  if (v > -15) return { c: PALETTE.amber, label: t('form.hard') }
+  if (v > -25) return { c: PALETTE.orange, label: t('form.fatigue') }
+  return { c: PALETTE.rose, label: t('form.rest') }
 })
 </script>
 

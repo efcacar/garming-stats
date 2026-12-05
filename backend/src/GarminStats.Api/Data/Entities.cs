@@ -8,6 +8,8 @@ public class AppUser : IdentityUser<Guid>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     /// <summary>Can invite other users. The first account of an instance is the admin.</summary>
     public bool IsAdmin { get; set; }
+    /// <summary>Blocked by an administrator: cannot sign in, refresh a session or sync.</summary>
+    public bool IsBlocked { get; set; }
 }
 
 /// <summary>Per-user physiological settings and UI preferences (1:1 with the user).</summary>
@@ -19,8 +21,10 @@ public class UserSettings
     public int LthrRunning { get; set; } = 165;
     public int ThresholdPace { get; set; } = 270; // seconds per km
     public DateOnly? FtpDate { get; set; }
-    public string Theme { get; set; } = "dark";
+    public string Theme { get; set; } = "system";
     public string PrimaryColor { get; set; } = "#3b82f6";
+    /// <summary>UI language: es | en | ca (Valencià).</summary>
+    public string Language { get; set; } = "es";
     /// <summary>Free-form UI preferences (jsonb), e.g. weekly summary metrics.</summary>
     public string UiPreferences { get; set; } = "{}";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -39,6 +43,10 @@ public class GarminConnection
     public string? LastSyncError { get; set; }
     public bool SyncRunning { get; set; }
     public DateTime? SyncStartedAt { get; set; }
+    /// <summary>Live progress of the running sync: phase (listing|details|health), items done and total (0 = unknown).</summary>
+    public string? SyncPhase { get; set; }
+    public int SyncDone { get; set; }
+    public int SyncTotal { get; set; }
     /// <summary>Bumped whenever synced data changes so the UI knows to reload.</summary>
     public int DataRevision { get; set; }
 }
@@ -100,6 +108,8 @@ public class Invitation
     public DateTime? UsedAt { get; set; }
     public Guid? UsedByUserId { get; set; }
     public DateTime? RevokedAt { get; set; }
+    /// <summary>Role the invited person gets when they register.</summary>
+    public bool IsAdmin { get; set; }
 }
 
 /// <summary>

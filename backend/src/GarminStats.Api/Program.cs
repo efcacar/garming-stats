@@ -17,6 +17,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 
 builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(24)); // password-reset links issued by an administrator
 builder.Services.AddDbDataProtection();
 
 // Garmin data API: fixed Garmin hosts only, no redirects (the Bearer token must never follow a redirect elsewhere).
@@ -41,8 +42,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncCoordinator>()
 
 builder.Services.AddIdentityCore<AppUser>(o =>
 {
-    o.User.RequireUniqueEmail = true;
-    o.Password.RequiredLength = 12;          // length over composition rules (NIST 800-63B)
+    o.User.RequireUniqueEmail = false;   // accounts without email exist; UserName is unique (= the email for email accounts)
+    o.Password.RequiredLength = 8;           // length over composition rules (NIST 800-63B)
     o.Password.RequireDigit = false;
     o.Password.RequireLowercase = false;
     o.Password.RequireUppercase = false;
@@ -50,7 +51,7 @@ builder.Services.AddIdentityCore<AppUser>(o =>
     o.Lockout.MaxFailedAccessAttempts = 5;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
     o.Lockout.AllowedForNewUsers = true;
-}).AddEntityFrameworkStores<AppDbContext>().AddSignInManager();
+}).AddEntityFrameworkStores<AppDbContext>().AddSignInManager().AddDefaultTokenProviders();
 
 builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
 
@@ -117,6 +118,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapAuth();
 app.MapInvitations();
+app.MapUsers();
 app.MapSettings();
 app.MapGarmin();
 

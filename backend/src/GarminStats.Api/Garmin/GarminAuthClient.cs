@@ -33,14 +33,14 @@ public sealed class GarminAuthClient(HttpClient http, ILogger<GarminAuthClient> 
         catch (HttpRequestException e)
         {
             log.LogError("Garmin login service unreachable: {Type}", e.GetType().Name); // never log the request
-            throw new GarminLoginException("El servicio de inicio de sesión de Garmin no está disponible.", 503);
+            throw new GarminLoginException("The Garmin sign-in service is unavailable.", 503);
         }
         using (resp)
         {
             var json = await resp.Content.ReadFromJsonAsync<JsonNode>(ct);
             if (resp.IsSuccessStatusCode)
                 return new LoginResult(json?["status"]?.GetValue<string>() ?? "error", json?["tokens"]?.GetValue<string>(), json?["sessionId"]?.GetValue<string>());
-            var detail = json?["detail"]?.GetValue<string>() ?? "No se pudo iniciar sesión en Garmin.";
+            var detail = json?["detail"]?.GetValue<string>() ?? "Could not sign in to Garmin.";
             var status = resp.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => 401,

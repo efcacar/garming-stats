@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { EChartsOption } from 'echarts'
@@ -11,16 +12,16 @@ type BodyMetricKey = 'bmi' | 'bodyFatPct' | 'muscleMassKg' | 'bodyWaterPct' | 'b
 const BODY_METRICS: { key: BodyMetricKey; label: string; color: string; fmt: (v: number) => string }[] = [
   { key: 'bmi', label: 'IMC', color: '#22d3ee', fmt: v => v.toFixed(1) },
   { key: 'bodyFatPct', label: '% Grasa', color: '#f97316', fmt: v => `${v.toFixed(1)}%` },
-  { key: 'muscleMassKg', label: 'Masa muscular', color: '#10b981', fmt: v => `${v.toFixed(1)} kg` },
-  { key: 'bodyWaterPct', label: '% Agua corporal', color: '#3b82f6', fmt: v => `${v.toFixed(1)}%` },
-  { key: 'boneMassKg', label: 'Masa ósea', color: '#a78bfa', fmt: v => `${v.toFixed(1)} kg` },
-  { key: 'visceralFat', label: 'Grasa visceral', color: '#ef4444', fmt: v => v.toFixed(1) },
-  { key: 'metabolicAge', label: 'Edad metabólica', color: '#f59e0b', fmt: v => `${Math.round(v)}` },
+  { key: 'muscleMassKg', label: t('wt.muscle'), color: '#10b981', fmt: v => `${v.toFixed(1)} kg` },
+  { key: 'bodyWaterPct', label: t('wt.waterPct'), color: '#3b82f6', fmt: v => `${v.toFixed(1)}%` },
+  { key: 'boneMassKg', label: t('wt.bone'), color: '#a78bfa', fmt: v => `${v.toFixed(1)} kg` },
+  { key: 'visceralFat', label: t('wt.visceral'), color: '#ef4444', fmt: v => v.toFixed(1) },
+  { key: 'metabolicAge', label: t('wt.metabAge'), color: '#f59e0b', fmt: v => `${Math.round(v)}` },
 ]
 
 const fmtKg = (v: number) => `${v.toFixed(1)} kg`
 const round1 = (v: number) => Number(v.toFixed(1))
-const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(dateTag(), { day: '2-digit', month: 'short', year: 'numeric' })
 const daysDiff = (a: string, b: string) => Math.round((new Date(`${a}T00:00:00`).getTime() - new Date(`${b}T00:00:00`).getTime()) / 86400000)
 
 function movingAverage(values: number[], size: number) {
@@ -81,10 +82,10 @@ const weightOption = computed<EChartsOption>(() => {
     xAxis: categoryAxis(d.map(e => e.date.slice(5)), { axisLabel: { color: '#64748b', fontSize: 10, interval: Math.max(Math.floor(d.length / 8), 1) } }),
     yAxis: valueAxis({ min: yMin.value, max: yMax.value }),
     series: [
-      { name: 'Peso', type: 'line', smooth: true, showSymbol: false, data: values.value, lineStyle: { width: 2, color: primary }, itemStyle: { color: primary },
+      { name: t('nav.weight'), type: 'line', smooth: true, showSymbol: false, data: values.value, lineStyle: { width: 2, color: primary }, itemStyle: { color: primary },
         areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0.05, color: primary + '40' }, { offset: 0.95, color: primary + '08' }] } },
         markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#334155', type: 'dashed' }, data: [{ yAxis: latest.value.weightKg }] } },
-      { name: 'Tendencia 7d', type: 'line', smooth: true, showSymbol: false, data: trend.value, lineStyle: { width: 1.8, color: '#f59e0b', type: 'dashed' }, itemStyle: { color: '#f59e0b' } },
+      { name: t('wt.trend7short'), type: 'line', smooth: true, showSymbol: false, data: trend.value, lineStyle: { width: 1.8, color: '#f59e0b', type: 'dashed' }, itemStyle: { color: '#f59e0b' } },
     ],
   }
 })
@@ -114,59 +115,59 @@ function reset() { fromDate.value = ''; toDate.value = '' }
 </script>
 
 <template>
-  <div v-if="weight.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">Sin datos de peso. Sincroniza tu cuenta de Garmin desde Ajustes.</div>
+  <div v-if="weight.length === 0" class="flex-1 flex items-center justify-center text-slate-500 text-sm">{{ t('wt.empty') }}</div>
   <div v-else class="flex-1 p-6 overflow-y-auto">
     <div v-if="filtered.length > 0" class="flex flex-wrap items-start justify-between gap-3 mb-6">
       <div>
-        <h1 class="text-xl font-bold text-slate-100">Peso</h1>
+        <h1 class="text-xl font-bold text-slate-100">{{ t('nav.weight') }}</h1>
         <p class="text-sm text-slate-500 mt-0.5">{{ filtered.length }} mediciones · desde {{ fmtDate(first.date) }} hasta {{ fmtDate(latest.date) }}</p>
       </div>
       <div class="text-right">
-        <div class="text-xs text-slate-500 uppercase tracking-wider mb-1">Último registro</div>
+        <div class="text-xs text-slate-500 uppercase tracking-wider mb-1">{{ t('wt.lastEntry') }}</div>
         <div class="text-3xl font-black text-primary">{{ fmtKg(latest.weightKg) }}</div>
         <div class="text-xs text-slate-500">{{ fmtDate(latest.date) }}</div>
       </div>
     </div>
 
     <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 mb-6">
-      <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">Filtrar por fechas</div>
+      <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('wt.filterDates') }}</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-        <label class="text-xs text-slate-400">Desde<input v-model="fromDate" type="date" :min="weight[0]?.date" :max="weight[weight.length - 1]?.date" :class="dateInput"></label>
-        <label class="text-xs text-slate-400">Hasta<input v-model="toDate" type="date" :min="weight[0]?.date" :max="weight[weight.length - 1]?.date" :class="dateInput"></label>
+        <label class="text-xs text-slate-400">{{ t('wt.from') }}<input v-model="fromDate" type="date" :min="weight[0]?.date" :max="weight[weight.length - 1]?.date" :class="dateInput"></label>
+        <label class="text-xs text-slate-400">{{ t('wt.to') }}<input v-model="toDate" type="date" :min="weight[0]?.date" :max="weight[weight.length - 1]?.date" :class="dateInput"></label>
         <div class="sm:col-span-2 flex flex-col items-start gap-1">
-          <button type="button" :disabled="!hasFilter" :title="hasFilter ? 'Quitar rango de fechas aplicado' : 'No hay filtro aplicado'" class="text-xs font-medium underline underline-offset-4 decoration-transparent transition-colors" :class="hasFilter ? 'text-primary hover:decoration-current' : 'text-slate-500 cursor-not-allowed'" @click="reset">Restablecer fechas</button>
+          <button type="button" :disabled="!hasFilter" :title="hasFilter ? t('wt.clearRange') : t('wt.noFilter')" class="text-xs font-medium underline underline-offset-4 decoration-transparent transition-colors" :class="hasFilter ? 'text-primary hover:decoration-current' : 'text-slate-500 cursor-not-allowed'" @click="reset">{{ t('wt.resetDates') }}</button>
           <div v-if="rangeLabel" class="text-xs text-slate-500 text-left">{{ rangeLabel }}</div>
         </div>
       </div>
     </div>
 
-    <div v-if="filtered.length === 0" class="flex items-center justify-center text-slate-500 text-sm py-12">No hay registros de peso en ese rango de fechas.</div>
+    <div v-if="filtered.length === 0" class="flex items-center justify-center text-slate-500 text-sm py-12">{{ t('wt.noneInRange') }}</div>
 
     <template v-else>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-        <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ fmtKg(minW) }}</div><div class="text-xs text-slate-500 mt-1">Mínimo (180 días)</div></div>
-        <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ fmtKg(maxW) }}</div><div class="text-xs text-slate-500 mt-1">Máximo (180 días)</div></div>
+        <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ fmtKg(minW) }}</div><div class="text-xs text-slate-500 mt-1">{{ t('wt.min180') }}</div></div>
+        <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-100">{{ fmtKg(maxW) }}</div><div class="text-xs text-slate-500 mt-1">{{ t('wt.max180') }}</div></div>
         <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center">
           <div class="text-2xl font-bold" :class="delta30 != null && delta30 <= 0 ? 'text-green-400' : 'text-amber-400'">{{ delta30 == null ? '–' : `${delta30 > 0 ? '+' : ''}${delta30.toFixed(1)} kg` }}</div>
-          <div class="text-xs text-slate-500 mt-1">Cambio 30 días</div>
+          <div class="text-xs text-slate-500 mt-1">{{ t('wt.change30') }}</div>
         </div>
         <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 text-center">
           <div class="text-2xl font-bold" :class="delta90 != null && delta90 <= 0 ? 'text-green-400' : 'text-amber-400'">{{ delta90 == null ? '–' : `${delta90 > 0 ? '+' : ''}${delta90.toFixed(1)} kg` }}</div>
-          <div class="text-xs text-slate-500 mt-1">Cambio 90 días</div>
+          <div class="text-xs text-slate-500 mt-1">{{ t('wt.change90') }}</div>
         </div>
       </div>
 
       <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 mb-6">
-        <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">Evolución de peso · últimos 180 registros</div>
+        <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('wt.evolution') }}</div>
         <Chart :option="weightOption" :height="250" />
         <div class="flex items-center gap-4 mt-2 text-xs">
-          <div class="flex items-center gap-1.5 text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-primary" />Peso diario</div>
-          <div class="flex items-center gap-1.5 text-amber-300"><span class="inline-block w-2 h-2 rounded-full" style="background: #f59e0b" />Tendencia (media 7 días)</div>
+          <div class="flex items-center gap-1.5 text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-primary" />{{ t('wt.daily') }}</div>
+          <div class="flex items-center gap-1.5 text-amber-300"><span class="inline-block w-2 h-2 rounded-full" style="background: #f59e0b" />{{ t('wt.trend7') }}</div>
         </div>
       </div>
 
       <div v-if="composition.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 mb-6">
-        <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">Evolución de composición corporal</div>
+        <div class="text-xs text-slate-500 uppercase tracking-wider mb-4">{{ t('wt.bodyEvolution') }}</div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div v-for="m in composition" :key="m.key" class="bg-slate-900/50 border border-slate-700/40 rounded-lg p-3">
             <div class="flex items-center justify-between mb-2">
@@ -179,20 +180,20 @@ function reset() { fromDate.value = ''; toDate.value = '' }
             <Chart :option="metricOption(m)" :height="120" />
           </div>
         </div>
-        <div class="mt-3 text-xs text-slate-500">En cada gráfica: línea sólida = métrica corporal, línea punteada = peso total.</div>
+        <div class="mt-3 text-xs text-slate-500">{{ t('wt.bodyNote') }}</div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-          <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">Composición corporal</div>
+          <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('wt.body') }}</div>
           <div class="grid grid-cols-2 gap-3 text-sm">
             <div v-for="[label, value] in ([
               ['IMC', latest.bmi != null ? latest.bmi.toFixed(1) : '–'],
               ['% Grasa', lastBodyFat?.bodyFatPct != null ? `${lastBodyFat.bodyFatPct.toFixed(1)}%` : '–'],
-              ['Masa muscular', latest.muscleMassKg != null ? fmtKg(latest.muscleMassKg) : '–'],
-              ['Agua corporal', latest.bodyWaterPct != null ? `${latest.bodyWaterPct.toFixed(1)}%` : '–'],
-              ['Masa ósea', lastBone?.boneMassKg != null ? fmtKg(lastBone.boneMassKg) : '–'],
-              ['Edad metabólica', latest.metabolicAge != null ? `${Math.round(latest.metabolicAge)}` : '–'],
+              [t('wt.muscle'), latest.muscleMassKg != null ? fmtKg(latest.muscleMassKg) : '–'],
+              [t('wt.water'), latest.bodyWaterPct != null ? `${latest.bodyWaterPct.toFixed(1)}%` : '–'],
+              [t('wt.bone'), lastBone?.boneMassKg != null ? fmtKg(lastBone.boneMassKg) : '–'],
+              [t('wt.metabAge'), latest.metabolicAge != null ? `${Math.round(latest.metabolicAge)}` : '–'],
             ] as [string, string][])" :key="label" class="bg-slate-900/60 border border-slate-700/40 rounded-lg px-3 py-2">
               <div class="text-xs text-slate-500">{{ label }}</div>
               <div class="text-sm font-semibold text-slate-200 mt-0.5">{{ value }}</div>
@@ -201,12 +202,12 @@ function reset() { fromDate.value = ''; toDate.value = '' }
         </div>
 
         <div class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-          <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">Últimos registros (delta vs medida anterior)</div>
+          <div class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('wt.latestDelta') }}</div>
           <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
             <div v-for="({ e, delta }, idx) in recent" :key="`${e.date}-${e.timestamp ?? idx}`" class="flex items-center justify-between bg-slate-900/60 border border-slate-700/40 rounded-lg px-3 py-2">
               <div>
                 <div class="text-sm text-slate-200">{{ fmtDate(e.date) }}</div>
-                <div class="text-xs text-slate-500">{{ e.bmi != null ? `IMC ${e.bmi.toFixed(1)}` : 'Sin IMC' }}</div>
+                <div class="text-xs text-slate-500">{{ e.bmi != null ? `IMC ${e.bmi.toFixed(1)}` : t('wt.noBmi') }}</div>
               </div>
               <div class="text-right">
                 <div class="text-sm font-semibold text-slate-100">{{ fmtKg(e.weightKg) }}</div>

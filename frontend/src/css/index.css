@@ -1,6 +1,3 @@
-/* Quasar lives in its own (lowest) layer so Tailwind utilities always win over its helper classes (.hidden, .flex, ...). */
-@layer quasar, theme, base, components, utilities;
-@import "quasar/dist/quasar.prod.css" layer(quasar);
 @import "tailwindcss";
 
 
@@ -77,4 +74,27 @@ html[data-theme="light"] {
 html[data-theme="light"] body {
   background: #f8fafc;
   color: #1e293b;
+}
+
+
+/* ---- Shared form controls (native inputs, no icon-font dependency) ---- */
+@layer components {
+  .field {
+    width: 100%; height: 2.5rem; padding: 0 0.75rem; border-radius: 0.5rem;
+    background: rgb(15 23 42 / 0.8); border: 1px solid rgb(51 65 85 / 0.8);
+    color: rgb(226 232 240); font-size: 0.875rem; outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field::placeholder { color: rgb(100 116 139 / 0.7); }
+  .field:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 25%, transparent); }
+  .field-error { border-color: rgb(239 68 68 / 0.7); }
+  .field:-webkit-autofill { -webkit-text-fill-color: rgb(226 232 240); box-shadow: 0 0 0 1000px rgb(15 23 42) inset; }
+  .btn { height: 2.25rem; padding: 0 1rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; transition: filter 0.15s, background 0.15s; white-space: nowrap; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--color-primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+  .btn-ghost { color: rgb(148 163 184); }
+  .btn-ghost:hover:not(:disabled) { background: rgb(51 65 85 / 0.5); color: rgb(226 232 240); }
+  .btn-danger { background: rgb(220 38 38); color: #fff; }
+  .btn-danger:hover:not(:disabled) { filter: brightness(1.1); }
 }

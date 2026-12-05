@@ -66,7 +66,7 @@ public static class GarminEndpoints
         {
             if (Common.Validate(req) is { } invalid) return invalid;
             if (!pending.Owns(req.SessionId, user.UserId()))
-                return Results.Json(new { error = "La verificación ha caducado. Inicia el proceso de nuevo." }, statusCode: 410);
+                return Results.Json(new { error = "The verification has expired. Start the process again." }, statusCode: 410);
             try
             {
                 var result = await auth.VerifyMfaAsync(req.SessionId, req.Code, ct);
@@ -98,7 +98,7 @@ public static class GarminEndpoints
         g.MapPost("/garmin/import-settings", async (ClaimsPrincipal user, IGarminApiFactory factory, AppDbContext db, CancellationToken ct) =>
         {
             var api = await factory.OpenAsync(user.UserId(), ct);
-            if (api is null) return Results.Json(new { error = "Conecta primero tu cuenta de Garmin." }, statusCode: 400);
+            if (api is null) return Results.Json(new { error = "Connect your Garmin account first." }, statusCode: 400);
             var warnings = new List<string>();
             try
             {
@@ -110,12 +110,12 @@ public static class GarminEndpoints
                 {
                     var maxes = await db.Activities.AsNoTracking().Where(a => a.UserId == user.UserId()).OrderByDescending(a => a.StartTime).Take(100).Select(a => a.Summary).ToListAsync(ct);
                     var hrs = maxes.Select(s => Num(JsonNode.Parse(s)!["maxHR"])).Where(v => v > 0).ToList();
-                    if (hrs.Count > 0) { maxHr = hrs.Max(); warnings.Add($"FC máxima derivada del historial ({hrs.Count} actividades)"); }
+                    if (hrs.Count > 0) { maxHr = hrs.Max(); warnings.Add($"Max HR derived from history ({hrs.Count} activities)"); }
                 }
                 var result = new JsonObject();
                 if (pace is not null) result["thresholdPace"] = pace;
                 if (maxHr > 100) { result["maxHR"] = (int)maxHr!.Value; result["lthrRunning"] = lthr ?? (int)Math.Round(maxHr.Value * 0.89); }
-                else { warnings.Add("No se pudo determinar la FC máxima"); if (lthr is not null) result["lthrRunning"] = lthr; }
+                else { warnings.Add("Could not determine max HR"); if (lthr is not null) result["lthrRunning"] = lthr; }
                 if (warnings.Count > 0) result["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)JsonValue.Create(w)!).ToArray());
                 return Results.Content(result.ToJsonString(), "application/json");
             }
@@ -126,13 +126,14 @@ public static class GarminEndpoints
         g.MapPost("/sync", async (ClaimsPrincipal user, ISyncQueue queue) =>
             await queue.TryEnqueueAsync(new SyncRequest(user.UserId(), SyncScope.All))
                 ? Results.Accepted(value: new { status = "started" })
-                : Results.Json(new { error = "Ya hay una sincronización en curso o no hay cuenta de Garmin conectada." }, statusCode: 409))
+                : Results.Json(new { error = "A sync is already running or no Garmin account is connected." }, statusCode: 409))
             .RequireRateLimiting("sync");
 
         g.MapGet("/sync/status", async (ClaimsPrincipal user, AppDbContext db) =>
         {
             var c = await db.GarminConnections.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == user.UserId());
-            return Results.Ok(new { syncing = c?.SyncRunning ?? false, dataRevision = c?.DataRevision ?? 0, lastSyncAt = c?.LastSyncAt, lastError = c?.LastSyncError, status = c?.Status ?? "disconnected" });
+            return Results.Ok(new { syncing = c?.SyncRunning ?? false, dataRevision = c?.DataRevision ?? 0, lastSyncAt = c?.LastSyncAt, lastError = c?.LastSyncError, status = c?.Status ?? "disconnected",
+                progress = c is { SyncRunning: true, SyncPhase: not null } ? new { phase = c.SyncPhase, done = c.SyncDone, total = c.SyncTotal } : null });
         });
 
         g.MapPost("/activities/{id:long}/refresh", async (long id, ClaimsPrincipal user, AppDbContext db, ISyncQueue queue) =>
@@ -141,7 +142,7 @@ public static class GarminEndpoints
             if (!await db.Activities.AnyAsync(a => a.UserId == uid && a.Id == id)) return Results.NotFound();
             return await queue.TryEnqueueAsync(new SyncRequest(uid, SyncScope.Activities, id))
                 ? Results.Accepted(value: new { status = "started" })
-                : Results.Json(new { error = "Ya hay una sincronización en curso o no hay cuenta de Garmin conectada." }, statusCode: 409);
+                : Results.Json(new { error = "A sync is already running or no Garmin account is connected." }, statusCode: 409);
         }).RequireRateLimiting("sync");
 
         // ---- Data (always scoped to the authenticated user) -----------------------------------------------------------
@@ -235,15 +236,15 @@ public static class GarminEndpoints
         app.MapPost("/api/external/sync", async (HttpRequest request, AppDbContext db, ISyncQueue queue) =>
         {
             var header = request.Headers.Authorization.ToString();
-            if (!header.StartsWith("Bearer gs_", StringComparison.Ordinal)) return Results.Json(new { error = "No autorizado." }, statusCode: 401);
+            if (!header.StartsWith("Bearer gs_", StringComparison.Ordinal)) return Results.Json(new { error = "Unauthorized." }, statusCode: 401);
             var hash = Hash(header["Bearer ".Length..]);
             var t = await db.SyncTokens.FirstOrDefaultAsync(x => x.TokenHash == hash);
-            if (t is null) return Results.Json(new { error = "No autorizado." }, statusCode: 401);
+            if (t is null) return Results.Json(new { error = "Unauthorized." }, statusCode: 401);
             t.LastUsedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return await queue.TryEnqueueAsync(new SyncRequest(t.UserId, SyncScope.Activities))
                 ? Results.Accepted(value: new { status = "started" })
-                : Results.Json(new { error = "Sincronización ya en curso o cuenta de Garmin no conectada." }, statusCode: 409);
+                : Results.Json(new { error = "A sync is already running or no Garmin account is connected." }, statusCode: 409);
         }).AllowAnonymous().RequireRateLimiting("external");
     }
 
@@ -255,7 +256,7 @@ public static class GarminEndpoints
         IHttpClientFactory http, CancellationToken ct)
     {
         var tokens = result.Tokens is null ? null : GarminTokens.Parse(result.Tokens);
-        if (tokens is null) return Results.Json(new { error = "Garmin no devolvió una sesión válida." }, statusCode: 502);
+        if (tokens is null) return Results.Json(new { error = "Garmin did not return a valid session." }, statusCode: 502);
         string? name = null;
         try { name = await new GarminApi(http.CreateClient(GarminApiFactory.ClientName), tokens, _ => Task.CompletedTask).GetDisplayNameAsync(ct); }
         catch (GarminApiException) { /* cosmetic only */ }

@@ -1,3 +1,4 @@
+export type ThemePreference = 'dark' | 'light' | 'system'
 export type Sport = 'running' | 'cycling' | 'swimming' | 'walking' | 'strength' | 'padel' | 'other'
 
 export interface HRZone {
@@ -99,8 +100,9 @@ export interface UserSettings {
   lthrRunning: number  // Lactate threshold HR for running
   thresholdPace: number // seconds per km at threshold
   ftpDate?: string
-  theme: 'dark' | 'light'
+  theme: ThemePreference
   primaryColor: string // hex, e.g. '#3b82f6'
+  language: 'es' | 'en' | 'ca'
 }
 
 export interface GearItem {
@@ -186,6 +188,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   ftp: 250,
   lthrRunning: 165,
   thresholdPace: 270, // ~4:30/km
-  theme: 'dark',
+  theme: 'system',
   primaryColor: '#3b82f6',
+  language: 'es',
 }

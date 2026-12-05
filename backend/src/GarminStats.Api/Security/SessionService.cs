@@ -60,13 +60,13 @@ public sealed class SessionService(AppDbContext db, SignInManager<AppUser> signI
             }
             // Benign race (another tab just rotated it): refresh the access cookie only; the browser already holds the new refresh cookie.
             var raceUser = await users.FindByIdAsync(token.UserId.ToString());
-            if (raceUser is null || await users.IsLockedOutAsync(raceUser)) return Fail(ctx);
+            if (raceUser is null || raceUser.IsBlocked || await users.IsLockedOutAsync(raceUser)) return Fail(ctx);
             await signIn.SignInAsync(raceUser, isPersistent: true);
             return (RefreshResult.Ok, raceUser);
         }
 
         var user = await users.FindByIdAsync(token.UserId.ToString());
-        if (user is null || await users.IsLockedOutAsync(user)) return Fail(ctx);
+        if (user is null || user.IsBlocked || await users.IsLockedOutAsync(user)) return Fail(ctx);
 
         // Atomic claim: only one concurrent request can mark the token as used.
         var claimed = await db.RefreshTokens.Where(t => t.Id == token.Id && t.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now));

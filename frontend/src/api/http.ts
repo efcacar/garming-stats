@@ -1,3 +1,5 @@
+import { serverMessage } from '../i18n'
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public fields?: Record<string, string[]>) {
     super(message)
@@ -73,7 +75,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
         message = Object.values<string[]>(data.errors).flat()[0] ?? message
       }
     } catch { /* non-JSON error body */ }
-    throw new ApiError(res.status, message, fields)
+    throw new ApiError(res.status, serverMessage(message), fields)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()

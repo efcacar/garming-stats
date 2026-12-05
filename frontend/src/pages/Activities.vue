@@ -1,16 +1,15 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useActivityStore } from '../stores/activity'
 import type { Sport } from '../types/garmin'
+import { sportIcon, sportLabel } from '../utils/formatters'
 import ActivityCard from '../components/ActivityCard.vue'
 
-const SPORT_LABELS: Record<string, string> = {
-  walking: '🚶 Caminar', cycling: '🚴 Ciclismo', strength: '💪 Fuerza', swimming: '🏊 Natación',
-  other: '⚡ Otro', padel: '🎾 Pádel', running: '🏃 Running',
-}
+const sportLabelFull = (s: string) => `${sportIcon(s as Sport)} ${sportLabel(s as Sport)}`
 const DISTANCE_RANGES = [
-  { value: 'all', label: 'Cualquier distancia', min: 0, max: Infinity },
+  { value: 'all', label: t('acts.anyDistance'), min: 0, max: Infinity },
   { value: '0-5', label: '< 5 km', min: 0, max: 5 },
   { value: '5-10', label: '5 – 10 km', min: 5, max: 10 },
   { value: '10-21', label: '10 – 21 km', min: 10, max: 21 },
@@ -18,9 +17,9 @@ const DISTANCE_RANGES = [
   { value: '42+', label: '> 42 km', min: 42, max: Infinity },
 ]
 const SORT_OPTIONS = [
-  { value: 'date-desc', label: 'Fecha (reciente)' }, { value: 'date-asc', label: 'Fecha (antigua)' },
-  { value: 'dist-desc', label: 'Distancia (mayor)' }, { value: 'dist-asc', label: 'Distancia (menor)' },
-  { value: 'dur-desc', label: 'Duración (mayor)' }, { value: 'ele-desc', label: 'Desnivel (mayor)' },
+  { value: 'date-desc', label: t('sort.dateDesc') }, { value: 'date-asc', label: t('sort.dateAsc') },
+  { value: 'dist-desc', label: t('sort.distDesc') }, { value: 'dist-asc', label: t('sort.distAsc') },
+  { value: 'dur-desc', label: t('sort.durDesc') }, { value: 'ele-desc', label: t('sort.eleDesc') },
 ]
 const PAGE_SIZE = 20
 
@@ -45,8 +44,8 @@ const isActive = (v: Sport | 'all') => (v === 'all' ? selectedSports.value.size 
 
 const availableSports = computed(() =>
   ([...new Set(activities.value.map(a => a.sport))] as Sport[]).sort((a, b) =>
-    (SPORT_LABELS[a] ?? a).replace(/^\S+\s/, '').localeCompare((SPORT_LABELS[b] ?? b).replace(/^\S+\s/, ''), 'es')))
-const sportOptions = computed(() => [{ value: 'all' as const, label: 'Todos' }, ...availableSports.value.map(s => ({ value: s, label: SPORT_LABELS[s] ?? s }))])
+    sportLabel(a).localeCompare(sportLabel(b), dateTag())))
+const sportOptions = computed(() => [{ value: 'all' as const, label: t('acts.all') }, ...availableSports.value.map(s => ({ value: s, label: sportLabelFull(s) }))])
 const years = computed(() => ['all', ...Array.from(new Set(activities.value.map(a => a.startTime.slice(0, 4)))).sort().reverse()])
 
 const filtered = computed(() => {
@@ -76,11 +75,11 @@ const selectCls = 'bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 t
 
 <template>
   <div class="flex-1 p-6 overflow-y-auto">
-    <div class="flex items-center justify-between mb-4"><h1 class="text-xl font-bold text-slate-100">Actividades</h1></div>
+    <div class="flex items-center justify-between mb-4"><h1 class="text-xl font-bold text-slate-100">{{ t('nav.activities') }}</h1></div>
 
     <div class="flex flex-wrap items-center gap-3 mb-6">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs text-slate-500">Deporte</span>
+        <span class="text-xs text-slate-500">{{ t('acts.sport') }}</span>
         <div class="flex flex-wrap bg-slate-800 rounded-lg p-0.5 gap-0.5">
           <button
             v-for="o in sportOptions" :key="o.value" :aria-pressed="isActive(o.value)"
@@ -91,31 +90,31 @@ const selectCls = 'bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 t
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-xs text-slate-500">Año</span>
+        <span class="text-xs text-slate-500">{{ t('acts.year') }}</span>
         <select v-model="yearFilter" :class="selectCls" @change="page = 0">
-          <option v-for="y in years" :key="y" :value="y">{{ y === 'all' ? 'Todos los años' : y }}</option>
+          <option v-for="y in years" :key="y" :value="y">{{ y === 'all' ? t('acts.allYears') : y }}</option>
         </select>
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-xs text-slate-500">Distancia</span>
+        <span class="text-xs text-slate-500">{{ t('m.distance') }}</span>
         <select v-model="distFilter" :class="selectCls" @change="page = 0">
           <option v-for="r in DISTANCE_RANGES" :key="r.value" :value="r.value">{{ r.label }}</option>
         </select>
       </div>
       <div class="flex items-center gap-2">
-        <span class="text-xs text-slate-500">Ordenar</span>
+        <span class="text-xs text-slate-500">{{ t('acts.sort') }}</span>
         <select v-model="sortBy" :class="selectCls" @change="page = 0">
           <option v-for="o in SORT_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
       </div>
-      <span class="text-sm text-slate-500">{{ filtered.length }} actividades</span>
-      <button v-if="isFiltered" class="text-xs text-slate-500 hover:text-slate-300 underline" @click="resetFilters">Limpiar filtros</button>
+      <span class="text-sm text-slate-500">{{ t('acts.count', { n: filtered.length }) }}</span>
+      <button v-if="isFiltered" class="text-xs text-slate-500 hover:text-slate-300 underline" @click="resetFilters">{{ t('acts.clear') }}</button>
     </div>
 
     <div class="space-y-3"><ActivityCard v-for="a in paginated" :key="a.id" :activity="a" /></div>
     <button v-if="hasMore" class="mt-6 w-full py-3 rounded-xl border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500 transition-colors text-sm" @click="page++">
-      Cargar más ({{ filtered.length - paginated.length }} restantes)
+      {{ t('acts.loadMore', { n: filtered.length - paginated.length }) }}
     </button>
-    <div v-if="filtered.length === 0" class="text-center py-16 text-slate-500">No hay actividades con estos filtros.</div>
+    <div v-if="filtered.length === 0" class="text-center py-16 text-slate-500">{{ t('acts.none') }}</div>
   </div>
 </template>

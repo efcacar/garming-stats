@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, dateTag } from '../i18n'
 import { computed } from 'vue'
 import type { ActivitySample, Lap, Sport, WorkoutBlock } from '../types/garmin'
 import { formatDuration, formatPace } from '../utils/formatters'
@@ -8,11 +9,11 @@ import PartialsTable from './PartialsTable.vue'
 const props = defineProps<{ blocks: WorkoutBlock[] | undefined; laps: Lap[]; sport: Sport; samples?: ActivitySample[] }>()
 
 const BLOCK_STYLES: Record<string, { label: string; color: string }> = {
-  INTERVAL_WARMUP: { label: 'Calentamiento', color: '#f59e0b' },
-  INTERVAL_ACTIVE: { label: 'Activo', color: '#3b82f6' },
-  INTERVAL_REST: { label: 'Descanso', color: '#22c55e' },
-  INTERVAL_RECOVERY: { label: 'Recuperación', color: '#22c55e' },
-  INTERVAL_COOLDOWN: { label: 'Enfriamiento', color: '#a78bfa' },
+  INTERVAL_WARMUP: { label: t('wb.warmup'), color: '#f59e0b' },
+  INTERVAL_ACTIVE: { label: t('wb.active'), color: '#3b82f6' },
+  INTERVAL_REST: { label: t('wb.rest'), color: '#22c55e' },
+  INTERVAL_RECOVERY: { label: t('wb.recovery'), color: '#22c55e' },
+  INTERVAL_COOLDOWN: { label: t('wb.cooldown'), color: '#a78bfa' },
 }
 
 const intervalBlocks = computed(() => props.blocks?.filter(b => b.type?.startsWith('INTERVAL_')) ?? [])
@@ -20,7 +21,7 @@ const distanceSplits = computed(() => (props.sport === 'cycling' ? cyclingDistan
 const partials = computed(() => (distanceSplits.value.length ? distanceSplits.value : props.laps))
 
 const distanceLabel = (distance: number) =>
-  props.sport === 'swimming' ? `${Math.round(distance * 1000)} m` : `${distance.toLocaleString('es-ES', { maximumFractionDigits: 3 })} km`
+  props.sport === 'swimming' ? `${Math.round(distance * 1000)} m` : `${distance.toLocaleString(dateTag(), { maximumFractionDigits: 3 })} km`
 
 function blockLaps(block: WorkoutBlock) {
   return block.lapIndexes.flatMap(i => { const lap = props.laps.find(l => l.index === i); return lap ? [lap] : [] })
@@ -29,10 +30,10 @@ function blockLaps(block: WorkoutBlock) {
 
 <template>
   <section v-if="!intervalBlocks.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-    <h2 class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ distanceSplits.length ? 'Parciales de 10 km' : 'Parciales por distancia' }}</h2>
+    <h2 class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ distanceSplits.length ? t('wb.split10') : t('wb.splitsByDist') }}</h2>
     <PartialsTable v-if="partials.length > 0" :laps="partials" :sport="sport" />
     <p v-else class="text-sm text-slate-500">
-      {{ blocks ? 'Garmin no proporciona parciales de distancia para esta actividad.' : 'Sincroniza para cargar los parciales originales de Garmin.' }}
+      {{ blocks ? t('wb.noDistSplits') : t('wb.syncForSplits') }}
     </p>
   </section>
 
@@ -47,7 +48,7 @@ function blockLaps(block: WorkoutBlock) {
           <span class="text-slate-500 group-open:rotate-90 transition-transform" aria-hidden="true">›</span>
           <div class="flex-1 min-w-32">
             <div class="text-sm font-semibold" :style="{ color: BLOCK_STYLES[block.type ?? '']?.color ?? '#94a3b8' }">
-              {{ index + 1 }}. {{ BLOCK_STYLES[block.type ?? '']?.label ?? block.type ?? 'Sin clasificación' }}
+              {{ index + 1 }}. {{ BLOCK_STYLES[block.type ?? '']?.label ?? block.type ?? t('wb.unclassified') }}
             </div>
           </div>
           <div class="text-right">
@@ -59,7 +60,7 @@ function blockLaps(block: WorkoutBlock) {
           <div v-if="block.avgHR != null" class="text-xs text-slate-400">{{ block.avgHR }} bpm</div>
         </summary>
         <div class="border-t border-slate-700/50 px-4 py-3 overflow-x-auto">
-          <p v-if="blockLaps(block).length !== block.lapIndexes.length" class="text-xs text-amber-400">Faltan parciales de este bloque. Vuelve a sincronizar la actividad.</p>
+          <p v-if="blockLaps(block).length !== block.lapIndexes.length" class="text-xs text-amber-400">{{ t('wb.missing') }}</p>
           <PartialsTable v-else :laps="blockLaps(block)" :sport="sport" />
         </div>
       </details>
