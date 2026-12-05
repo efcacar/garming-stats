@@ -42,6 +42,7 @@ cd backend/src/GarminStats.Api
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=55432;Database=garminstats;Username=garmin;Password=<the password from step 1>"
 dotnet user-secrets set "Security:EncryptionKeys:dev" "$(openssl rand -base64 32)"
 dotnet user-secrets set "GarminAuth:Secret" "<the same value as GARMIN_AUTH_SECRET from step 2>"
+dotnet user-secrets set "Maps:CartoKey" "<your CARTO key>"   # optional: enables the Streets/Dark map layers
 cd ../.. && dotnet run --project src/GarminStats.Api --urls http://localhost:5080
 
 # 4. Frontend (proxies /api → :5080)
@@ -50,6 +51,10 @@ cd frontend && npm install && npm run dev      # http://localhost:9000
 
 Backend tests (one throwaway database per test run and a simulated Garmin): `cd backend && dotnet test`. They read the connection string from the `TEST_PG` environment variable (a server connection string without `Database`) or, by default, from the `ConnectionStrings:Default` user-secret.
 Frontend: `npm run typecheck` · `npm run build`.
+
+## Map layers
+
+*Terrain* and *Satellite* need no key. *Streets* and *Dark* use CARTO Basemaps, which needs a key: set `CARTO_API_KEY` in `.env` (Docker) or the `Maps:CartoKey` user-secret (development). The API hands it to the signed-in browser at runtime (`GET /api/auth/client-config`), so changing it never requires rebuilding the frontend. It is a public browser key, not a secret: restrict it to your domain in the CARTO dashboard.
 
 ## Access: invitations, accounts and sessions
 

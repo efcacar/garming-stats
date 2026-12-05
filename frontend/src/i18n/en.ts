@@ -508,7 +508,7 @@ const en: Record<string, string> = {
   "map.satellite": "Satellite",
   "map.start": "Start",
   "map.end": "Finish",
-  "map.cartoKey": "Set VITE_CARTO_API_KEY in .env.local and restart the server. You can use Terrain or Satellite meanwhile.",
+  "map.cartoKey": "The CARTO key is not configured on the server (Maps__CartoKey). You can use Terrain or Satellite meanwhile.",
   "map.tileError": "Some map tiles could not be loaded. Check your connection and, for CARTO, the key and its limits.",
   "wb.missing": "This block's splits are missing. Sync the activity again.",
   "wb.warmup": "Warm-up",

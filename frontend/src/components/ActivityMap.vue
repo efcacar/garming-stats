@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { t } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { cartoKey as CARTO_KEY, loadClientConfig } from '../api/clientConfig'
 import * as L from 'leaflet'
 
 const props = withDefaults(defineProps<{
@@ -11,7 +12,6 @@ const props = withDefaults(defineProps<{
   hoveredPosition?: [number, number] | null
 }>(), { sport: 'other', height: 320, hoveredIdx: null, hoveredPosition: null })
 
-const CARTO_KEY = (import.meta.env.VITE_CARTO_API_KEY as string | undefined)?.trim()
 
 const TILE_LAYERS = {
   voyager: { url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', title: t('map.streets'), attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>', maxZoom: 20 },
@@ -66,9 +66,9 @@ function applyTiles() {
   tileLayer?.remove()
   tileLayer = null
   tileError.value = false
-  if (needsCartoKey.value && !CARTO_KEY) return
+  if (needsCartoKey.value && !CARTO_KEY.value) return
   const layer = TILE_LAYERS[tileStyle.value]
-  const url = needsCartoKey.value ? `${layer.url}?key=${encodeURIComponent(CARTO_KEY ?? '')}` : layer.url
+  const url = needsCartoKey.value ? `${layer.url}?key=${encodeURIComponent(CARTO_KEY.value ?? '')}` : layer.url
   tileLayer = L.tileLayer(url, { attribution: layer.attribution, maxZoom: layer.maxZoom }).on('tileerror', () => { tileError.value = true }).addTo(m)
   tileLayer.bringToBack()
 }
@@ -88,7 +88,8 @@ function updateHover() {
 onMounted(buildMap)
 onBeforeUnmount(destroyMap)
 watch(() => [props.coords, props.sport], buildMap)
-watch(tileStyle, applyTiles)
+watch([tileStyle, CARTO_KEY], applyTiles)
+onMounted(loadClientConfig)
 watch(() => [props.hoveredPosition, props.hoveredIdx], updateHover)
 </script>
 

@@ -232,6 +232,16 @@ public class AuthFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ClientConfig_RequiresSignIn_AndExposesNoSecrets()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.NewClient().GetAsync("/api/auth/client-config")).StatusCode);
+        var u = await f.NewUserAsync("cfg@example.com");
+        var cfg = await J(await u.GetAsync("/api/auth/client-config"));
+        Assert.Single(cfg.AsObject()); // only cartoKey; nothing else leaks
+        Assert.True(cfg.AsObject().ContainsKey("cartoKey"));
+    }
+
+    [Fact]
     public async Task AdminResetLink_IsAdminOnly_SingleUse_AndRevokesSessions()
     {
         var admin = await f.NewUserAsync("reset-admin@example.com");

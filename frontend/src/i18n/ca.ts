@@ -508,7 +508,7 @@ const ca: Record<string, string> = {
   "map.satellite": "Satèl·lit",
   "map.start": "Inici",
   "map.end": "Final",
-  "map.cartoKey": "Configura VITE_CARTO_API_KEY a .env.local i reinicia el servidor. Pots usar Relleu o Satèl·lit mentrestant.",
+  "map.cartoKey": "Falta la clau de CARTO al servidor (Maps__CartoKey). Pots usar Relleu o Satèl·lit mentrestant.",
   "map.tileError": "No s'han pogut carregar algunes imatges del mapa. Comprova la connexió i, per a CARTO, la clau i els seus límits.",
   "wb.missing": "Falten parcials d'aquest bloc. Torna a sincronitzar l'activitat.",
   "wb.warmup": "Escalfament",

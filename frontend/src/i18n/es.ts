@@ -508,7 +508,7 @@ const es = {
   "map.satellite": "Satélite",
   "map.start": "Inicio",
   "map.end": "Final",
-  "map.cartoKey": "Configura VITE_CARTO_API_KEY en .env.local y reinicia el servidor. Puedes usar Relieve o Satélite mientras tanto.",
+  "map.cartoKey": "Falta la clave de CARTO en el servidor (Maps__CartoKey). Puedes usar Relieve o Satélite mientras tanto.",
   "map.tileError": "No se pudieron cargar algunas imágenes del mapa. Comprueba la conexión y, para CARTO, la clave y sus límites.",
   "wb.missing": "Faltan parciales de este bloque. Vuelve a sincronizar la actividad.",
   "wb.warmup": "Calentamiento",

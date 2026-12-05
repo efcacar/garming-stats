@@ -219,7 +219,6 @@ const yearlyCountOption = (h: number): EChartsOption => {
   }
 }
 const cumOption = (h: number): EChartsOption => {
-  const p = cssColor()
   const cy = String(new Date().getFullYear())
   const c = cumulative.value
   return {
@@ -228,8 +227,8 @@ const cumOption = (h: number): EChartsOption => {
     yAxis: unitAxis(' km'),
     series: c.years.filter(y => !hiddenYears.value.has(y)).map(y => ({
       name: y, type: 'line' as const, smooth: true, showSymbol: false, data: c.series[y],
-      lineStyle: { width: y === cy ? 2 : 1.5, color: y === cy ? p : yearColor(y) }, itemStyle: { color: y === cy ? p : yearColor(y) },
-      ...(y === cy ? { areaStyle: { color: { type: 'linear' as const, x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0.05, color: p + '4d' }, { offset: 0.95, color: p + '05' }] } } } : {}),
+      lineStyle: { width: y === cy ? 2 : 1.5, color: yearColor(y) }, itemStyle: { color: yearColor(y) },
+      ...(y === cy ? { areaStyle: { color: { type: 'linear' as const, x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0.05, color: yearColor(y) + '4d' }, { offset: 0.95, color: yearColor(y) + '05' }] } } } : {}),
     })),
   }
 }

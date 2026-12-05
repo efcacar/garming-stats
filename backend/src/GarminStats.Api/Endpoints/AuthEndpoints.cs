@@ -146,6 +146,10 @@ public static class AuthEndpoints
 
         var authed = g.MapGroup("").RequireAuthorization();
 
+        // Browser-side settings that deployments configure at runtime (no rebuild needed). The CARTO basemap key is public by nature.
+        authed.MapGet("/client-config", (IConfiguration config) =>
+            Results.Ok(new { cartoKey = config["Maps:CartoKey"]?.Trim() is { Length: > 0 } k ? k : null }));
+
         authed.MapGet("/me", async (System.Security.Claims.ClaimsPrincipal principal, UserManager<AppUser> users) =>
         {
             var user = await users.GetUserAsync(principal);

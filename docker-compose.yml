@@ -39,6 +39,7 @@ services:
       Security__ActiveKeyId: k1
       Security__EncryptionKeys__k1: ${GARMIN_TOKEN_ENCRYPTION_KEY:?set GARMIN_TOKEN_ENCRYPTION_KEY in .env}
       Security__TrustForwardedHeaders: "true"   # only nginx can reach the API
+      Maps__CartoKey: ${CARTO_API_KEY:-}   # CARTO Basemaps key, served to the browser at runtime
       Security__AllowedOrigins__0: ${PUBLIC_ORIGIN:-http://localhost:8080}
     read_only: true
     tmpfs: [/tmp]
@@ -49,8 +50,6 @@ services:
   web:
     build:
       context: ./frontend
-      args:
-        VITE_CARTO_API_KEY: ${VITE_CARTO_API_KEY:-}
     restart: unless-stopped
     depends_on: [api]
     ports:
