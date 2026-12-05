@@ -2,12 +2,12 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, ApiError } from '../api/http'
 
-export interface User { id: string; email: string; displayName: string | null }
+export interface User { id: string; email: string; displayName: string | null; isAdmin: boolean }
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const ready = ref(false)
-  const registrationOpen = ref(false)
+  const bootstrap = ref(false) // no account exists yet: the first one can be created without an invitation
 
   async function init() {
     try {
@@ -16,7 +16,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!(e instanceof ApiError) || e.status !== 401) console.error(e)
       user.value = null
     }
-    try { registrationOpen.value = (await api.get<{ registrationOpen: boolean }>('/api/auth/config')).registrationOpen } catch { /* optional */ }
+    try { bootstrap.value = (await api.get<{ bootstrap: boolean }>('/api/auth/config')).bootstrap } catch { /* optional */ }
     ready.value = true
   }
 
@@ -24,8 +24,14 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = await api.post<User>('/api/auth/login', { email, password })
   }
 
-  async function register(email: string, password: string, displayName?: string) {
-    user.value = await api.post<User>('/api/auth/register', { email, password, displayName: displayName || null })
+  async function register(email: string, password: string, displayName?: string, inviteToken?: string) {
+    user.value = await api.post<User>('/api/auth/register', { email, password, displayName: displayName || null, inviteToken: inviteToken || null })
+    bootstrap.value = false
+  }
+
+  /** Email an invitation was issued for, or null if the token is invalid/used/expired. */
+  async function checkInvitation(token: string): Promise<string | null> {
+    try { return (await api.post<{ email: string }>('/api/auth/invitation/check', { token })).email } catch { return null }
   }
 
   async function logout() {
@@ -34,5 +40,5 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clearSession() { user.value = null }
 
-  return { user, ready, registrationOpen, init, login, register, logout, clearSession }
+  return { user, ready, bootstrap, init, login, register, checkInvitation, logout, clearSession }
 })

@@ -8,9 +8,12 @@ import FieldRow from '../components/settings/FieldRow.vue'
 import GarminAccount from '../components/settings/GarminAccount.vue'
 import ExternalRefresh from '../components/settings/ExternalRefresh.vue'
 import ChangePassword from '../components/settings/ChangePassword.vue'
+import Invitations from '../components/settings/Invitations.vue'
+import { useAuthStore } from '../stores/auth'
 
 const store = useActivityStore()
 const settings = computed(() => store.settings)
+const auth = useAuthStore()
 const importing = ref(false)
 const importMsg = ref<{ ok: boolean; text: string } | null>(null)
 
@@ -86,6 +89,7 @@ async function handleImport() {
         </SettingsSection>
 
         <ChangePassword />
+        <Invitations v-if="auth.user?.isAdmin" />
       </div>
 
       <div class="space-y-4">

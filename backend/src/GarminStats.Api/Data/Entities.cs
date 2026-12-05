@@ -6,6 +6,8 @@ public class AppUser : IdentityUser<Guid>
 {
     public string? DisplayName { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Can invite other users. The first account of an instance is the admin.</summary>
+    public bool IsAdmin { get; set; }
 }
 
 /// <summary>Per-user physiological settings and UI preferences (1:1 with the user).</summary>
@@ -84,4 +86,37 @@ public class SyncToken
     public string TokenHash { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastUsedAt { get; set; }
+}
+
+/// <summary>Single-use, expiring, email-bound invitation. Registration is impossible without one (except the first account).</summary>
+public class Invitation
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string TokenHash { get; set; } = "";
+    public string Email { get; set; } = "";
+    public Guid CreatedByUserId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public Guid? UsedByUserId { get; set; }
+    public DateTime? RevokedAt { get; set; }
+}
+
+/// <summary>
+/// Rotating refresh token. Only the SHA-256 of the secret is stored. Each use issues a new token in the same family;
+/// presenting an already-used token outside the grace window means theft, and the whole family is revoked.
+/// </summary>
+public class RefreshToken
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid UserId { get; set; }
+    public Guid FamilyId { get; set; }
+    public string TokenHash { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Start of the family (login time): caps the total session length no matter how often it is rotated.</summary>
+    public DateTime FamilyStartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public string? UserAgent { get; set; }
 }

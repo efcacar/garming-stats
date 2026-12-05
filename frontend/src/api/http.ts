@@ -11,21 +11,56 @@ export function onUnauthorized(fn: Listener) {
   return () => unauthorizedListeners.delete(fn)
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+function send(method: string, url: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = {
     // Custom header required by the API's CSRF guard (cannot be set cross-site without a CORS preflight).
     'X-Requested-With': 'XMLHttpRequest',
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(url, {
+  return fetch(url, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
     cache: 'no-store',
   })
-  if (res.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) {
-    unauthorizedListeners.forEach(fn => fn())
+}
+
+// ---- Silent session renewal --------------------------------------------------------------------------------------
+// The access cookie lives 15 minutes; a rotating HttpOnly refresh cookie (30 days) renews it. Scripts never see either.
+type RefreshOutcome = 'ok' | 'denied' | 'offline'
+let refreshing: Promise<RefreshOutcome> | null = null
+
+async function doRefresh(): Promise<RefreshOutcome> {
+  try {
+    const res = await send('POST', '/api/auth/refresh', {})
+    if (res.ok) return 'ok'
+    return res.status === 401 || res.status === 403 ? 'denied' : 'offline'
+  } catch {
+    return 'offline'
+  }
+}
+
+/** One refresh at a time, also across tabs (the refresh token rotates, so two simultaneous uses would race). */
+function refreshSession(): Promise<RefreshOutcome> {
+  refreshing ??= (async () => {
+    try {
+      return navigator.locks ? await navigator.locks.request('garmin-stats-refresh', doRefresh) : await doRefresh()
+    } finally {
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+const NO_REFRESH = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout', '/api/auth/invitation']
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let res = await send(method, url, body)
+  if (res.status === 401 && !NO_REFRESH.some(p => url.startsWith(p))) {
+    const outcome = await refreshSession()
+    if (outcome === 'ok') res = await send(method, url, body)
+    if (res.status === 401 && outcome === 'denied') unauthorizedListeners.forEach(fn => fn())
   }
   if (!res.ok) {
     let message = `Error ${res.status}`

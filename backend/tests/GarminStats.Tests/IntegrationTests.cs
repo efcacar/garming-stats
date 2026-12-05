@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using GarminStats.Api.Data;
 using GarminStats.Api.Garmin;
+using GarminStats.Api.Security;
 using GarminStats.Api.Sync;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -26,6 +27,7 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Development");
         builder.UseSetting("Security:AuthRateLimitPerMinute", "1000");
         builder.UseSetting("Sync:DelayScale", "0");
+        builder.UseSetting("Security:RefreshReuseGraceSeconds", "0");
         builder.UseSetting("ConnectionStrings:Default", $"{PgServer};Database={_db}");
         builder.ConfigureTestServices(s =>
         {
@@ -41,10 +43,23 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return c;
     }
 
+    /// <summary>The first call creates the admin (bootstrap); every later user registers with a real invitation, like in production.</summary>
     public async Task<HttpClient> NewUserAsync(string email)
     {
         var c = NewClient();
-        var r = await c.PostAsJsonAsync("/api/auth/register", new { email, password = "correct horse battery" });
+        string? invite = null;
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (await db.Users.AnyAsync())
+            {
+                var admin = await db.Users.FirstAsync(u => u.IsAdmin);
+                invite = Tokens.NewSecret("gi_");
+                db.Invitations.Add(new Invitation { TokenHash = Tokens.Hash(invite), Email = email, CreatedByUserId = admin.Id, ExpiresAt = DateTime.UtcNow.AddDays(1) });
+                await db.SaveChangesAsync();
+            }
+        }
+        var r = await c.PostAsJsonAsync("/api/auth/register", new { email, password = "correct horse battery", inviteToken = invite });
         r.EnsureSuccessStatusCode();
         return c;
     }

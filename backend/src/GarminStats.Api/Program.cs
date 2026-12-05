@@ -16,6 +16,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
                 ?? throw new InvalidOperationException("Missing ConnectionStrings__Default.")));
 
 builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
+builder.Services.AddScoped<SessionService>();
 builder.Services.AddDbDataProtection();
 
 // Garmin data API: fixed Garmin hosts only, no redirects (the Bearer token must never follow a redirect elsewhere).
@@ -62,8 +63,9 @@ builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdent
         c.Cookie.SameSite = SameSiteMode.Strict;
         c.Cookie.SecurePolicy = secureCookie;
         c.Cookie.Path = "/";
-        c.ExpireTimeSpan = TimeSpan.FromDays(7);
-        c.SlidingExpiration = true;
+        // Short-lived: the long-lived part is the rotating refresh token (see SessionService).
+        c.ExpireTimeSpan = TimeSpan.FromMinutes(builder.Configuration.GetValue("Security:AccessMinutes", 15));
+        c.SlidingExpiration = false;
         // API: never redirect to a login page.
         c.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
         c.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
@@ -114,6 +116,7 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health");
 app.MapAuth();
+app.MapInvitations();
 app.MapSettings();
 app.MapGarmin();
 

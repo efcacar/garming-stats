@@ -1,14 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using GarminStats.Api.Data;
+using GarminStats.Api.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace GarminStats.Api.Endpoints;
-
-public record RegisterRequest(
-    [property: Required, EmailAddress, StringLength(254)] string Email,
-    [property: Required, StringLength(128, MinimumLength = 12, ErrorMessage = "La contraseña debe tener entre 12 y 128 caracteres.")] string Password,
-    [property: StringLength(100)] string? DisplayName);
 
 public record LoginRequest(
     [property: Required, StringLength(254)] string Email,
@@ -18,38 +14,69 @@ public record ChangePasswordRequest(
     [property: Required, StringLength(128)] string CurrentPassword,
     [property: Required, StringLength(128, MinimumLength = 12, ErrorMessage = "La contraseña debe tener entre 12 y 128 caracteres.")] string NewPassword);
 
+public record RegisterRequest(
+    [property: Required, EmailAddress, StringLength(254)] string Email,
+    [property: Required, StringLength(128, MinimumLength = 12, ErrorMessage = "La contraseña debe tener entre 12 y 128 caracteres.")] string Password,
+    [property: StringLength(100)] string? DisplayName,
+    [property: StringLength(100)] string? InviteToken);
+
+public record InviteCheckRequest([property: Required, StringLength(100)] string Token);
+
 public static class AuthEndpoints
 {
+    private const string InvalidInvite = "Invitación no válida o caducada.";
+
     public static void MapAuth(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/auth").RequireRateLimiting("auth");
 
-        g.MapGet("/config", async (AppDbContext db, IConfiguration cfg) =>
-            Results.Ok(new { registrationOpen = await RegistrationOpen(db, cfg) }));
+        // Only the very first account of an instance can be created without an invitation.
+        g.MapGet("/config", async (AppDbContext db) => Results.Ok(new { bootstrap = !await db.Users.AnyAsync() }));
 
-        g.MapPost("/register", async (RegisterRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn,
-            AppDbContext db, IConfiguration cfg) =>
+        // Lets the sign-up page pre-fill the invited email. Same generic answer for unknown/used/expired tokens.
+        g.MapPost("/invitation/check", async (InviteCheckRequest req, AppDbContext db) =>
         {
             if (Common.Validate(req) is { } invalid) return invalid;
-            if (!await RegistrationOpen(db, cfg)) return Results.Json(new { error = "El registro está cerrado." }, statusCode: 403);
+            var inv = await FindUsable(db, req.Token);
+            return inv is null ? Results.Json(new { error = InvalidInvite }, statusCode: 404) : Results.Ok(new { email = inv.Email });
+        });
 
-            var user = new AppUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), DisplayName = req.DisplayName?.Trim() };
+        g.MapPost("/register", async (RegisterRequest req, HttpContext ctx, UserManager<AppUser> users, AppDbContext db, SessionService sessions) =>
+        {
+            if (Common.Validate(req) is { } invalid) return invalid;
+            var email = req.Email.Trim();
+
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(727001)"); // serialise the "first account" check
+            var first = !await db.Users.AnyAsync();
+
+            Invitation? invitation = null;
+            if (!first)
+            {
+                invitation = string.IsNullOrWhiteSpace(req.InviteToken) ? null : await FindUsable(db, req.InviteToken);
+                if (invitation is null || !string.Equals(invitation.Email, email, StringComparison.OrdinalIgnoreCase))
+                    return Results.Json(new { error = InvalidInvite }, statusCode: 403);
+            }
+
+            var user = new AppUser { UserName = email, Email = email, DisplayName = req.DisplayName?.Trim(), IsAdmin = first };
             var result = await users.CreateAsync(user, req.Password);
             if (!result.Succeeded)
             {
-                // Do not reveal whether the email is already registered.
                 var errors = result.Errors.Where(e => !e.Code.StartsWith("Duplicate")).Select(e => e.Description).ToArray();
                 return errors.Length == 0
                     ? Results.Json(new { error = "No se pudo crear la cuenta." }, statusCode: 400)
                     : Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = errors });
             }
             db.UserSettings.Add(new UserSettings { UserId = user.Id });
+            if (invitation is not null) { invitation.UsedAt = DateTime.UtcNow; invitation.UsedByUserId = user.Id; }
             await db.SaveChangesAsync();
-            await signIn.SignInAsync(user, isPersistent: true);
+            await tx.CommitAsync();
+
+            await sessions.StartAsync(ctx, user);
             return Results.Ok(ToDto(user));
         });
 
-        g.MapPost("/login", async (LoginRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
+        g.MapPost("/login", async (LoginRequest req, HttpContext ctx, UserManager<AppUser> users, SignInManager<AppUser> signIn, SessionService sessions) =>
         {
             if (Common.Validate(req) is { } invalid) return invalid;
             var user = await users.FindByEmailAsync(req.Email.Trim());
@@ -59,15 +86,23 @@ public static class AuthEndpoints
                 users.PasswordHasher.HashPassword(new AppUser(), req.Password); // equalise timing
                 return Results.Json(new { error = "Credenciales incorrectas." }, statusCode: 401);
             }
-            var result = await signIn.PasswordSignInAsync(user, req.Password, isPersistent: true, lockoutOnFailure: true);
+            var result = await signIn.CheckPasswordSignInAsync(user, req.Password, lockoutOnFailure: true);
             if (result.IsLockedOut) return Results.Json(new { error = "Demasiados intentos. Inténtalo más tarde." }, statusCode: 429);
             if (!result.Succeeded) return Results.Json(new { error = "Credenciales incorrectas." }, statusCode: 401);
+            await sessions.StartAsync(ctx, user);
             return Results.Ok(ToDto(user));
         });
 
-        g.MapPost("/logout", async (SignInManager<AppUser> signIn) =>
+        // Exchanges the HttpOnly refresh cookie for a fresh access cookie and a rotated refresh cookie.
+        g.MapPost("/refresh", async (HttpContext ctx, SessionService sessions) =>
         {
-            await signIn.SignOutAsync();
+            var (result, user) = await sessions.RefreshAsync(ctx);
+            return result == SessionService.RefreshResult.Ok ? Results.Ok(ToDto(user!)) : Results.Json(new { error = "Sesión caducada." }, statusCode: 401);
+        });
+
+        g.MapPost("/logout", async (HttpContext ctx, SessionService sessions) =>
+        {
+            await sessions.EndAsync(ctx);
             return Results.NoContent();
         });
 
@@ -79,8 +114,8 @@ public static class AuthEndpoints
             return user is null ? Results.Unauthorized() : Results.Ok(ToDto(user));
         });
 
-        authed.MapPost("/change-password", async (ChangePasswordRequest req, System.Security.Claims.ClaimsPrincipal principal,
-            UserManager<AppUser> users, SignInManager<AppUser> signIn) =>
+        authed.MapPost("/change-password", async (ChangePasswordRequest req, HttpContext ctx, System.Security.Claims.ClaimsPrincipal principal,
+            UserManager<AppUser> users, SessionService sessions) =>
         {
             if (Common.Validate(req) is { } invalid) return invalid;
             var user = await users.GetUserAsync(principal);
@@ -88,15 +123,19 @@ public static class AuthEndpoints
             var result = await users.ChangePasswordAsync(user, req.CurrentPassword, req.NewPassword);
             if (!result.Succeeded)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = result.Errors.Select(e => e.Description).ToArray() });
-            // ChangePassword rotates the security stamp, invalidating every other session; keep this one.
-            await signIn.RefreshSignInAsync(user);
+            // The security stamp rotated (other access cookies die within a minute); also kill every refresh token, then keep this device signed in.
+            await sessions.RevokeAllAsync(user.Id);
+            await sessions.StartAsync(ctx, user);
             return Results.NoContent();
         });
     }
 
-    private static object ToDto(AppUser u) => new { id = u.Id, email = u.Email, displayName = u.DisplayName };
+    internal static Task<Invitation?> FindUsable(AppDbContext db, string token)
+    {
+        var hash = Tokens.Hash(token.Trim());
+        var now = DateTime.UtcNow;
+        return db.Invitations.FirstOrDefaultAsync(i => i.TokenHash == hash && i.UsedAt == null && i.RevokedAt == null && i.ExpiresAt > now);
+    }
 
-    /// <summary>Open registration is opt-in; the very first account can always be created to bootstrap the instance.</summary>
-    private static async Task<bool> RegistrationOpen(AppDbContext db, IConfiguration cfg) =>
-        cfg.GetValue<bool>("Security:AllowRegistration") || !await db.Users.AnyAsync();
+    private static object ToDto(AppUser u) => new { id = u.Id, email = u.Email, displayName = u.DisplayName, isAdmin = u.IsAdmin };
 }

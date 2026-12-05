@@ -23,7 +23,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Abre <http://localhost:8080>, crea tu cuenta (la primera siempre se puede crear; después el registro está cerrado salvo `ALLOW_REGISTRATION=true`), ve a **Ajustes → Cuenta de Garmin** y conecta.
+Abre <http://localhost:8080>. La **primera cuenta** que se crea es la de administrador; a partir de ahí **el registro es solo por invitación** (ver abajo). Ve a **Ajustes → Cuenta de Garmin** y conecta.
 
 Solo se publica el contenedor `web` (en `127.0.0.1`). La base de datos y el servicio de login de Garmin viven en una red interna sin puertos expuestos. **Para uso real pon delante un proxy con TLS** (Caddy, Traefik, nginx…): la cookie de sesión de producción es `Secure` + `__Host-` y los navegadores solo la aceptan por HTTPS (o `http://localhost`). Ajusta `PUBLIC_ORIGIN` a la URL pública.
 
@@ -46,6 +46,11 @@ cd frontend && npm install && npm run dev      # http://localhost:9000
 
 Tests del backend (usan una BD temporal por test y un Garmin simulado): `cd backend && dotnet test`.
 Frontend: `npm run typecheck` · `npm run build`.
+
+## Acceso: invitaciones y sesión
+
+- **Registro solo por invitación.** El administrador crea invitaciones en **Ajustes → Invitaciones** y comparte el enlace. Cada invitación es de **un solo uso**, está **ligada al email** indicado y **caduca a los 7 días**; en la BD solo se guarda su hash y el enlace se muestra una vez. Sin invitación válida el registro devuelve 403.
+- **No tienes que iniciar sesión cada vez.** La sesión usa dos cookies `HttpOnly` + `SameSite=Strict`: una de acceso de **15 minutos** y un **refresh token** de 30 días que se renueva solo y en silencio al caducar la de acceso. El refresh token **rota** en cada uso (si se reutiliza uno ya usado, se asume robo y se revoca toda la sesión), caduca a los 30 días sin uso y como máximo a los 90 días desde el login, solo viaja a `/api/auth`, y en la BD únicamente se guarda su hash. Al cerrar sesión o cambiar la contraseña se revocan. Ningún token es accesible desde JavaScript.
 
 ## Cómo se sincroniza
 

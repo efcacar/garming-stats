@@ -38,7 +38,6 @@ services:
       GarminAuth__Secret: ${GARMIN_AUTH_SECRET}
       Security__ActiveKeyId: k1
       Security__EncryptionKeys__k1: ${GARMIN_TOKEN_ENCRYPTION_KEY:?set GARMIN_TOKEN_ENCRYPTION_KEY in .env}
-      Security__AllowRegistration: ${ALLOW_REGISTRATION:-false}
       Security__TrustForwardedHeaders: "true"   # only nginx can reach the API
       Security__AllowedOrigins__0: ${PUBLIC_ORIGIN:-http://localhost:8080}
     read_only: true
