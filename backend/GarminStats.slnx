@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GarminStats.Api/GarminStats.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GarminStats.Tests/GarminStats.Tests.csproj" />
+  </Folder>
+</Solution>

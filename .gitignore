@@ -47,3 +47,8 @@ fetch/__pycache__/
 *.njsproj
 *.sln
 *.sw?
+
+# .NET
+backend/**/bin/
+backend/**/obj/
+*.user
