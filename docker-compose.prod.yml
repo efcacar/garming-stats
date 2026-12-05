@@ -1,0 +1,75 @@
+# Production stack for the shared VPS. Copied to /srv/garming-stats/docker-compose.yml by the deploy workflow.
+# Images are built by GitHub Actions and pulled from GHCR (no build on the server).
+# TLS is terminated by the Caddy container (/srv/caddy) on the external `proxy` network;
+# only `web` joins it, under the alias `garming-web`. Nothing is published on host ports.
+name: garming-stats
+
+x-hardening: &hardening
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    restart: unless-stopped   # no cap_drop: postgres needs its default capabilities to init the data dir
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: garminstats
+      POSTGRES_USER: garminstats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garminstats -d garminstats"]
+      interval: 5s
+      retries: 10
+    networks: [backend]
+
+  garmin-auth:
+    <<: *hardening
+    image: ghcr.io/efcacar/garming-stats-garmin-auth:${IMAGE_TAG:-latest}
+    environment:
+      GARMIN_AUTH_SECRET: ${GARMIN_AUTH_SECRET:?set GARMIN_AUTH_SECRET in .env}
+    read_only: true
+    networks: [backend, egress]
+
+  api:
+    <<: *hardening
+    image: ghcr.io/efcacar/garming-stats-api:${IMAGE_TAG:-latest}
+    depends_on:
+      db: { condition: service_healthy }
+      garmin-auth: { condition: service_started }
+    environment:
+      ConnectionStrings__Default: Host=db;Database=garminstats;Username=garminstats;Password=${POSTGRES_PASSWORD}
+      GarminAuth__Url: http://garmin-auth:8000
+      GarminAuth__Secret: ${GARMIN_AUTH_SECRET}
+      Security__ActiveKeyId: k1
+      Security__EncryptionKeys__k1: ${GARMIN_TOKEN_ENCRYPTION_KEY:?set GARMIN_TOKEN_ENCRYPTION_KEY in .env}
+      Security__TrustForwardedHeaders: "true"
+      Maps__CartoKey: ${CARTO_API_KEY:-}
+      Security__AllowedOrigins__0: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN in .env}
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [backend, frontend]
+
+  web:
+    <<: *hardening
+    image: ghcr.io/efcacar/garming-stats-web:${IMAGE_TAG:-latest}
+    depends_on: [api]
+    read_only: true
+    tmpfs: [/tmp]
+    networks:
+      frontend: {}
+      proxy:
+        aliases: [garming-web]
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+  egress: {}
+  proxy:
+    external: true
+
+volumes:
+  pgdata:
