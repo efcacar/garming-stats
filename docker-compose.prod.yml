@@ -1,4 +1,4 @@
-# Production stack for the shared VPS. Copied to /srv/garming-stats/docker-compose.yml by the deploy workflow.
+# Production stack for the shared VPS. Copied to /srv/garminstats/docker-compose.yml by the deploy workflow.
 # Images are built by GitHub Actions and pulled from GHCR (no build on the server).
 # TLS is terminated by the Caddy container (/srv/caddy) on the external `proxy` network;
 # only `web` joins it, under the alias `garming-web`. Nothing is published on host ports.

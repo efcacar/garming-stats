@@ -121,8 +121,8 @@ jobs:
         env:
           TARGET: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
         run: |
-          scp -i ~/.ssh/id_deploy docker-compose.prod.yml "$TARGET:/srv/garming-stats/docker-compose.yml"
-          scp -i ~/.ssh/id_deploy "$RUNNER_TEMP/garming.env" "$TARGET:/srv/garming-stats/.env"
+          scp -i ~/.ssh/id_deploy docker-compose.prod.yml "$TARGET:/srv/garminstats/docker-compose.yml"
+          scp -i ~/.ssh/id_deploy "$RUNNER_TEMP/garming.env" "$TARGET:/srv/garminstats/.env"
           rm -f "$RUNNER_TEMP/garming.env"
 
       - name: Pull and restart
@@ -134,7 +134,7 @@ jobs:
           # The short-lived job token is sent over stdin (never on the command line) and removed afterwards.
           printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy "$TARGET" \
             "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null \
-             && cd /srv/garming-stats \
+             && cd /srv/garminstats \
              && docker compose pull \
              && docker compose up -d --remove-orphans \
              && docker image prune -f; \
