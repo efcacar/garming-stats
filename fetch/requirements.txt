@@ -1,2 +1,0 @@
-garminconnect>=0.2.8
-python-dotenv>=1.0.0

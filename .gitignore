@@ -18,18 +18,11 @@ dist-ssr
 .env.*.local
 !.env.example
 
-# Datos personales descargados de Garmin Connect
-public/data/
-public/data/**
-dist/data/
-dist/data/**
-
-# Tokens de sesión de Garmin (por si se copian al proyecto)
+# Garmin session tokens (in case they get copied into the project)
 .garth/
-fetch/.garth/
 
-# Entorno virtual Python
-fetch/.venv/
+# Entorno virtual Python (garmin-auth)
+.venv/
 
 # Cache de Python
 __pycache__/
@@ -47,3 +40,8 @@ fetch/__pycache__/
 *.njsproj
 *.sln
 *.sw?
+
+# .NET
+backend/**/bin/
+backend/**/obj/
+*.user

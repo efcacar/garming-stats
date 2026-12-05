@@ -1,333 +1,104 @@
 # Garmin Stats
 
-Panel personal para ver tus estadísticas de entrenamiento de Garmin Connect: actividades, mapas, zonas de FC, fitness (CTL/ATL/TSB), récords y más. Incluye comparación entre actividades del mismo deporte y un resumen semanal con métricas personalizables.
+A multi-user training statistics dashboard for Garmin Connect: synced activities with maps and charts, heart-rate zones, fitness (CTL/ATL/TSB), personal records, sleep, weight, activity comparison and a weekly summary.
 
-Los datos se descargan de tu cuenta de Garmin a archivos locales en tu ordenador. La app los lee desde ahí; no hay servidor en la nube ni base de datos.
+Every user signs in, connects **their own** Garmin account from **My account**, and their data is stored in PostgreSQL, separated per user. Nothing is written to files.
 
----
+| Part | Technology |
+| --- | --- |
+| `frontend/` | Vue 3 + Pinia + Tailwind v4 + ECharts + Leaflet |
+| `backend/` | ASP.NET Core (.NET 10, minimal APIs) + EF Core + PostgreSQL + ASP.NET Identity |
+| `garmin-auth/` | Internal microservice (Python/FastAPI + `garminconnect`) **used only for the Garmin login** |
+| PostgreSQL 17 | Users, settings, encrypted tokens, activities, sleep, weight, gear, records |
 
-## Qué necesitas antes de empezar
-
-Instala estas dos cosas si no las tienes ya:
-
-
-| Programa                      | Para qué sirve            | Cómo comprobarlo                             |
-| ----------------------------- | ------------------------- | -------------------------------------------- |
-| **Node.js** (v18 o superior)  | Ejecutar la app web       | Abre una terminal y escribe `node --version` |
-| **Python** (v3.10 o superior) | Descargar datos de Garmin | Escribe `python3 --version`                  |
-
-
-También necesitas una **cuenta de Garmin Connect** (la misma que usas en la app del móvil o en [connect.garmin.com](https://connect.garmin.com)).
-
-> **¿No tienes Node.js o Python?**
->
-> - Node.js: [https://nodejs.org](https://nodejs.org) → descarga la versión LTS.
-> - Python: [https://python.org/downloads](https://python.org/downloads) → en Mac/Linux suele venir instalado.
+> Why a Python microservice? Garmin's login is protected by Cloudflare/WAF and requires mimicking a mobile client's TLS fingerprint, which there is no reliable way to do in .NET. That service does **only** the login (and MFA) and returns the tokens: all later syncing goes straight from .NET to Garmin's API using the token.
 
 ---
 
-## Guía paso a paso
-
-### 1. Descargar el proyecto
-
-Si ya tienes la carpeta `garmin-stats` en tu ordenador, ábrela en la terminal:
+## Running with Docker
 
 ```bash
-cd ruta/donde/está/garmin-stats
+cp .env.example .env
+# fill in the 3 secrets (the commands to generate them are in .env.example itself)
+docker compose up -d --build
 ```
 
-(Sustituye `ruta/donde/está/garmin-stats` por la ruta real, por ejemplo `/Users/tu-usuario/Documents/garmin-stats`.)
+Open <http://localhost:8080>. The **first account** created becomes the administrator; from then on **sign-up is invitation-only** (see below). Go to **My account → Garmin account** and connect.
 
----
+Only the `web` container is published (on `127.0.0.1`). The database and the Garmin login service live on an internal network with no exposed ports. **For real use, put a TLS reverse proxy in front** (Caddy, Traefik, nginx…): the production session cookie is `Secure` + `__Host-`, so browsers only accept it over HTTPS (or `http://localhost`). Set `PUBLIC_ORIGIN` to the public URL.
 
-### 2. Configurar tus credenciales de Garmin
+## Development
 
-La app necesita tu email y contraseña de Garmin Connect para descargar tus actividades. **Nunca subas este archivo a internet.**
+```bash
+# 1. Development PostgreSQL (port 55432 so it doesn't clash with others)
+docker run -d --name garminstats-pg -p 55432:5432 -e POSTGRES_USER=garmin -e POSTGRES_PASSWORD=<choose-a-password> -e POSTGRES_DB=garminstats postgres:17-alpine
 
-1. Copia el archivo de ejemplo:
+# 2. Garmin login service
+cd garmin-auth && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+GARMIN_AUTH_SECRET=<secret of at least 32 characters, e.g. $(openssl rand -hex 32)> uvicorn main:app --port 8001
+
+# 3. API (applies migrations on startup). Development secrets are NOT in the repo: they go in user-secrets
+cd backend/src/GarminStats.Api
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=55432;Database=garminstats;Username=garmin;Password=<the password from step 1>"
+dotnet user-secrets set "Security:EncryptionKeys:dev" "$(openssl rand -base64 32)"
+dotnet user-secrets set "GarminAuth:Secret" "<the same value as GARMIN_AUTH_SECRET from step 2>"
+dotnet user-secrets set "Maps:CartoKey" "<your CARTO key>"   # optional: enables the Streets/Dark map layers
+cd ../.. && dotnet run --project src/GarminStats.Api --urls http://localhost:5080
+
+# 4. Frontend (proxies /api → :5080)
+cd frontend && npm install && npm run dev      # http://localhost:9000
+```
+
+Backend tests (one throwaway database per test run and a simulated Garmin): `cd backend && dotnet test`. They read the connection string from the `TEST_PG` environment variable (a server connection string without `Database`) or, by default, from the `ConnectionStrings:Default` user-secret.
+Frontend: `npm run typecheck` · `npm run build`.
+
+## Map layers
+
+*Terrain* and *Satellite* need no key. *Streets* and *Dark* use CARTO Basemaps, which needs a key: set `CARTO_API_KEY` in `.env` (Docker) or the `Maps:CartoKey` user-secret (development). The API hands it to the signed-in browser at runtime (`GET /api/auth/client-config`), so changing it never requires rebuilding the frontend. It is a public browser key, not a secret: restrict it to your domain in the CARTO dashboard.
+
+## Access: invitations, accounts and sessions
+
+- **Invitation-only sign-up.** The administrator creates invitations in **My account → Users and roles → Invite** (choosing whether the person joins as a user or an administrator) and shares the link. Each invitation is **single-use**, **bound to the given email or username** and **expires after 7 days**; only its hash is stored in the database and the link is shown once. Without a valid invitation, sign-up returns 403.
+- **Languages.** The interface is available in Spanish (Castellano), English and Valencian (Valencià). Each person picks theirs in **My account → Profile → Language** (saved to their account; the login page has a selector too and defaults to the browser language). Known API error messages are translated on the client; text that comes straight from Garmin is not translated.
+- **Editing username and email.** Each person can change their name, username and email with the pencil icon in their profile. Changing the username or email requires the current password. You can sign in with either the username or the email, and the email can be removed. Emails are never verified or used to send messages.
+- **Accounts without an email.** An invitation can be bound to a **username** (3–50 characters: letters, numbers, `.`, `-`, `_`) instead of an email; that person signs in with that username. Password recovery goes through an administrator (see below).
+- **Blocking and deleting users.** In the same panel an administrator can **block** a user (their sessions are closed immediately and they cannot sign in, renew a session or sync; they can be unblocked) or **delete** them together with all their data. You cannot block or delete yourself, and at least one active administrator must always remain.
+- **Roles.** There are *administrators* and *users*. The first account is an administrator; administrators can invite and, from **My account → Users and roles**, promote or demote others. At least one administrator must always remain (enforced on the server).
+- **You don't have to sign in every time.** The session uses two `HttpOnly` + `SameSite=Strict` cookies: a **15-minute** access cookie and a 30-day **refresh token** that is silently renewed when the access cookie expires. The refresh token **rotates** on every use (if an already-used one is replayed, theft is assumed and the whole session is revoked), expires after 30 days of inactivity and at most 90 days after sign-in, is only sent to `/api/auth`, and only its hash is stored in the database. Signing out or changing the password revokes them. No token is reachable from JavaScript.
+
+### Forgotten password
+There is no email delivery and no SMTP dependency. An administrator opens **My account → Users and roles**, clicks **Reset link** next to the user, and shares the link by any channel. The link is single-use and expires after 24 hours; using it sets a new password and closes every session of that user. It works for accounts with or without an email.
+
+## How syncing works
+
+- **Sync** (My account, or the button in the sidebar; it shows progress, e.g. "Downloading activities 12 / 50"): downloads what is new — activities, details (samples, laps, zones, route, gear), sleep, weight, gear, records and thresholds. Stored activities that look incomplete (unfinished details, or a summary saved with no duration) are re-read and repaired, and the most recent days of sleep and weight are re-read too.
+- **Single refresh**: the ↻ button on an activity's page re-downloads just that activity.
+- **External refresh** (API only, currently without a UI): `POST /api/external/sync` with a personal `gs_…` bearer token loads only the activities that are **not yet** in the system (and completes pending details). Tokens are stored as SHA-256 hashes only.
+
   ```bash
-   cp .env.example .env
+  curl -X POST https://your-domain/api/external/sync -H "Authorization: Bearer gs_xxxxxxxx"
   ```
-2. Abre `.env` con cualquier editor de texto y rellena tus datos:
-  ```
-   GARMIN_EMAIL=tu@email.com
-   GARMIN_PASSWORD=tu_contraseña
-  ```
-   Usa el mismo email y contraseña con los que entras en Garmin Connect.
 
----
+Syncs are serialized per user (atomic database lock), spaced out with courtesy pauses, and respect Garmin's rate limit (429).
 
-### 3. Crear entorno virtual e instalar dependencias de Python (sincronización)
+## Security
 
-Desde la carpeta raíz del proyecto, crea un entorno virtual y instala las librerías ahí:
+- **The Garmin password is never stored.** It is used once to sign in and then discarded; only the session tokens are kept.
+- Garmin tokens are encrypted with **AES-256-GCM** (key in `GARMIN_TOKEN_ENCRYPTION_KEY`, kept outside the database, with a *key id* for rotation and the user id as authenticated data). A database dump is useless without that key.
+- The session-cookie keys (Data Protection) also live in the database, encrypted with the same key: there are no files or readable keys in a dump.
+- Passwords use PBKDF2 (Identity), minimum 8 characters, lockout after 5 failed attempts (15 min).
+- `HttpOnly`, `SameSite=Strict`, `Secure` cookie with the `__Host-` prefix; CSRF protection (`X-Requested-With` header + `Origin` check); rate limiting per IP/user on login, Garmin connection, sync and external refresh.
+- Security headers and a strict CSP (only map tiles are allowed), unprivileged containers, read-only filesystem and `cap_drop: ALL`.
+- The Garmin login service requires a shared secret, keeps no state on disk and has no published ports.
+- Each user's data is always filtered by their id; pending MFA sessions are bound to the user who started them.
+- No secrets live in the repository: development secrets use `dotnet user-secrets`, and tests generate throwaway keys on every run.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r fetch/requirements.txt
-```
+### Rotating the encryption key
 
-> En macOS con Python de Homebrew, esto evita el error de entorno gestionado externamente (PEP 668).
->
-> Si arrancas con `./start.sh`, este paso es automático: el script crea `.venv` e instala las dependencias de Python si todavía no existe.
+Add a new key (`Security__EncryptionKeys__k2`), change `Security__ActiveKeyId` to `k2`, and keep `k1` for as long as data is encrypted with it. If you lose every key, users simply have to reconnect their Garmin account.
 
----
+## Status and known limits
 
-### 4. Descargar tus actividades de Garmin
-
-Desde la carpeta raíz del proyecto (`garmin-stats`):
-
-```bash
-source .venv/bin/activate
-python fetch/sync.py --limit N
-```
-
-**Qué hace este comando:**
-
-- Inicia sesión en Garmin Connect con tu `.env`
-- Descarga la lista de actividades y los detalles de cada una, comenzando por las más recientes. La interfaz actualiza la lista y el detalle abierto durante la sincronización, sin esperar a que termine todo el historial.
-- El detalle muestra altimetría, ritmo, frecuencia cardíaca y potencia en dos columnas (una en móvil). Las gráficas comparten el tiempo de las muestras originales de Garmin: al pasar el ratón, se marca el mismo instante en todas y su posición GPS en el mapa, si existe. Los datos ausentes no se interpolan. La sincronización completa las series en actividades ya descargadas.
-- El botón Play reproduce el entrenamiento sobre el mapa actual y las cuatro gráficas, con pausa, reinicio, barra de posición y velocidades de 1x a 120x (60x por defecto). Avanza según el tiempo registrado, no según el número de muestras; los puntos usan la última muestra disponible, sin inventar posiciones GPS. Al terminar se detiene y Play permite empezar de nuevo. Durante la reproducción el ratón no interrumpe el seguimiento; al pausar vuelve la exploración manual. Requiere series de muestras sincronizadas con duración positiva.
-- El resumen del detalle incluye la temperatura media registrada por Garmin en °C; si no está disponible, se muestra un guion. Se consulta el resumen individual de la actividad (`summaryDTO.averageTemperature`), ya que el listado general solo proporciona mínima y máxima. La sincronización completa este dato en actividades ya descargadas y lo conserva para no repetir la consulta; `--force` lo actualiza.
-- El listado conserva las temperaturas ya descargadas desde el inicio de la sincronización y guarda las nuevas conforme se consultan, sin esperar a que termine todo el historial.
-- En el detalle, los parciales conservan la clasificación original de Garmin (`WARMUP`, `ACTIVE`, `REST`, `COOLDOWN`, etc.), sin deducir fases ni asumir que cada tramo sea un kilómetro o una vuelta manual. Una sincronización normal completa estas etiquetas en las actividades ya descargadas.
-- La columna de elevación de los parciales muestra ascenso y descenso juntos (`+6 / −3 m`), tanto en bloques de entrenamiento como en parciales por distancia. La sincronización completa el descenso en actividades ya descargadas; si Garmin no lo proporciona, se muestra un guion en lugar de asumir cero.
-- Al actualizar tras sincronizar, los JSON se vuelven a solicitar sin usar la caché del navegador; también se invalida la caché de detalles y se recarga el detalle abierto para mostrar los datos recién descargados, sin reiniciar `web`.
-- Los tramos de entrenamiento se muestran como bloques desplegables utilizando la agrupación original de Garmin (`typedsplits` y `lapIndexes`). Cada bloque muestra su resumen y sus parciales por distancia, incluyendo las fracciones de kilómetro, sin fusionar bloques de la misma intensidad ni interpolar kilómetros que Garmin no proporciona. La siguiente sincronización completa estos bloques en actividades ya descargadas.
-- Descarga también sueño, equipo y peso/composición corporal
-- Guarda el material asociado a cada actividad para mostrarlo en su detalle, con las estadísticas acumuladas del equipo y su vida útil cuando estén disponibles.
-- Guarda todo en `public/data/` (archivos JSON)
-
-La primera vez puede tardar **varios minutos** si tienes muchas actividades. Verás el progreso en la terminal.
-
-Los JSON se guardan mediante reemplazo atómico para evitar archivos parcialmente escritos si se interrumpe la sincronización. Si un detalle local contiene JSON dañado, se conserva una copia con sufijo `.corrupt`, se avisa en la terminal y se vuelve a descargar esa actividad en la sincronización normal, sin `--force`.
-
-**Opciones útiles:**
-
-```bash
-# Solo las 20 actividades más recientes (para probar)
-python fetch/sync.py --limit 20
-
-# Solo actividades desde una fecha
-python fetch/sync.py --since 2024-01-01
-
-# Más rápido, sin descargar rutas GPS
-python fetch/sync.py --no-gpx
-
-# Volver a descargar los detalles de una actividad concreta sin tocar las demás
-python fetch/sync.py --activity-id 123456789 --force
-```
-
-> **Importante:** vuelve a ejecutar `python fetch/sync.py` cuando quieras actualizar los datos con entrenamientos nuevos. Las actividades ya descargadas no se vuelven a pedir a Garmin, salvo para completar datos pendientes como el material asociado. Para actualizar asociaciones de material modificadas en Garmin, utiliza `--force` (puedes combinarlo con `--limit 20`).
-
-En la cabecera del detalle de cada actividad, el botón de actualización fuerza la descarga de sus muestras, parciales, bloques, zonas de FC, recorrido y material. Conserva el resumen local y el resto del historial; no vuelve a descargar sueño, peso ni estadísticas globales.
-
-La sincronización distingue una respuesta vacía válida de una petición fallida. Los detalles antiguos con muestras, parciales o zonas vacíos se revisan de nuevo; si Garmin falla, conserva los datos anteriores y deja pendiente un reintento. Los errores y avisos se muestran en la interfaz, sin indicar éxito completo cuando quedan peticiones de detalle fallidas. El GPX puede no existir en actividades sin recorrido GPS; en ese caso se muestra un aviso y no se borra una ruta anterior.
-
----
-
-### 5. Instalar dependencias de la app web
-
-En la carpeta raíz del proyecto:
-
-```bash
-npm install
-```
-
-Solo hace falta hacerlo **una vez** (o cuando cambien las dependencias del proyecto).
-
-### Mapas del recorrido
-
-El detalle utiliza Leaflet con **CARTO Voyager (Calles) por defecto**, además de relieve de OpenTopoMap, mapa oscuro de CARTO y satélite de Esri. En el tema oscuro, el fondo de Calles se atenúa para reducir el deslumbramiento, sin alterar la ruta, los marcadores ni los controles. Las capas CARTO requieren una clave de **Basemaps**; Relieve y Satélite no utilizan esa clave. Las capas se descargan de sus proveedores y muestran sus atribuciones; su uso está sujeto a las condiciones y límites de cada proveedor.
-
-Obtén una clave en [CARTO Basemaps](https://carto.com/basemaps/apikey/), eligiendo el plan gratuito para proyectos personales según sus condiciones vigentes. Añade a `.env.local` en la raíz:
-
-```dotenv
-VITE_CARTO_API_KEY=tu_clave_de_basemaps
-```
-
-Reinicia `npm run dev` (o vuelve a compilar si utilizas una versión publicada). Es una clave para mapas en el navegador y será visible en las peticiones: no uses una credencial privada de tu cuenta CARTO ni la subas al repositorio. Sin clave se muestra un aviso y no se solicitan las capas CARTO; puedes seleccionar Relieve o Satélite. No hace falta activar Google Cloud ni su facturación.
-
-Se mantienen el recorrido, los puntos de inicio/final y el seguimiento Play/Pausa sincronizado con las gráficas a partir de las coordenadas de Garmin. La aplicación ya no carga Google Maps ni utiliza `VITE_GOOGLE_MAPS_API_KEY`; puedes eliminar esa variable de tu configuración local y desactivar la clave en Google Cloud si no la usas en otros proyectos.
-
----
-
-### 6. Abrir la app
-
-```bash
-npm run dev
-```
-
-Verás algo como:
-
-```
-  ➜  Local:   http://localhost:5173/
-```
-
-Abre ese enlace en el navegador (Chrome, Firefox, Safari…).
-
-Para **cerrar** la app, vuelve a la terminal y pulsa `Ctrl + C`.
-
----
-
-## Resumen rápido (cuando ya lo hayas hecho una vez)
-
-Cada vez que quieras sincronizar los datos y arrancar la app, ejecuta desde la raíz del proyecto:
-
-```bash
-./start.sh
-```
-
-El script sincroniza Garmin y, si la sincronización termina correctamente, arranca el frontend. Puedes pasarle las opciones de `sync.py`:
-
-```bash
-# Sincroniza como máximo 20 actividades
-./start.sh --limit 20
-
-# Vuelve a descargar las actividades guardadas
-./start.sh --force
-
-# Combina ambas opciones
-./start.sh --limit 20 --force
-```
-
-Sin `--limit`, sincroniza todas las actividades. Consulta `./start.sh --help` para ver ejemplos. Luego abre [http://localhost:5173](http://localhost:5173) en el navegador.
-
----
-
-## Ajustes dentro de la app
-
-En el menú lateral, entra en **Ajustes** para configurar:
-
-- FC máxima
-- FTP (ciclismo)
-- FC y ritmo en umbral (running)
-
-Estos valores se guardan en tu navegador y afectan a los cálculos de zonas, TSS y fitness.
-
----
-
-## Problemas frecuentes
-
-### Solo aparece el resumen, sin mapa, parciales o material
-
-El listado y los detalles se descargan por separado: el resumen puede estar disponible aunque la descarga de detalles falle o se interrumpa. Antes, algunas respuestas fallidas dejaban listas vacías en la caché que no se reintentaban. La sincronización normal ahora revisa esos datos pendientes; también puedes forzar una actividad desde su cabecera.
-
-En la Raspberry, tras actualizar el código, reinicia el servicio web:
-
-```bash
-docker compose restart web
-docker compose logs -f web
-```
-
-Pulsa sincronizar o actualiza una actividad concreta y revisa los avisos. El progreso y los errores de Python también aparecen en los logs de Docker. La API web rechaza una segunda sincronización mientras haya otra en curso. Si has cambiado la configuración de Docker, utiliza `docker compose up -d --force-recreate web` en lugar de reiniciar.
-
-### "No module named 'dotenv'" al sincronizar desde Docker
-
-El servicio `web` instala las dependencias en el Python del contenedor y utiliza `GARMIN_PYTHON=/usr/bin/python3` para los botones de sincronización e importación de ajustes. Así no utiliza por error el entorno `.venv` del equipo anfitrión montado en `/app`.
-
-Después de actualizar `docker-compose.yml`, recrea el servicio para aplicar la configuración:
-
-```bash
-docker compose up -d --force-recreate web
-docker compose logs -f web
-```
-
-Espera a que termine la instalación y arranque Vite. Puedes comprobar las dependencias sin iniciar una sincronización:
-
-```bash
-docker compose exec web /usr/bin/python3 -c "import dotenv, garminconnect; print('Dependencias disponibles')"
-```
-
-### "ERROR: Set GARMIN_EMAIL and GARMIN_PASSWORD in .env"
-
-No existe el archivo `.env` o está vacío. Repite el **paso 2**.
-
-### "Authentication failed" al sincronizar
-
-- Comprueba que el email y la contraseña en `.env` son correctos.
-- Si tienes verificación en dos pasos (2FA) en Garmin, puede que falle el login automático. Prueba a desactivarla temporalmente o revisa la documentación de la librería `garminconnect`.
-
-### "No se encontró /data/activities.json" en la app
-
-Aún no has sincronizado datos. Ejecuta primero:
-
-```bash
-source .venv/bin/activate
-python fetch/sync.py
-```
-
-### La terminal dice que `node` o `npm` no existen
-
-Instala Node.js desde [nodejs.org](https://nodejs.org) y vuelve a abrir la terminal.
-
-### La sincronización va muy lenta
-
-Es normal: hay una pausa entre peticiones para no saturar la API de Garmin. Para una prueba rápida usa `--limit 20` o `--no-gpx`.
-
-### Puerto 5173 ya en uso
-
-Cierra otras ventanas de terminal donde tengas `npm run dev` corriendo, o Vite te propondrá otro puerto (por ejemplo 5174).
-
----
-
-## Comandos extra (opcional)
-
-
-| Comando           | Descripción                                                |
-| ----------------- | ---------------------------------------------------------- |
-| `npm run build`   | Genera una versión optimizada en la carpeta `dist/`        |
-| `npm run preview` | Previsualiza la versión de producción (después de `build`) |
-| `npm run lint`    | Revisa el código con el linter                             |
-
-
----
-
-## Estructura del proyecto (referencia)
-
-```
-garmin-stats/
-├── .env                 ← Tus credenciales (no compartir)
-├── fetch/
-│   ├── sync.py          ← Script que descarga datos de Garmin
-│   └── requirements.txt ← Dependencias de Python
-├── public/data/         ← Datos descargados (JSON: actividades, sueño, equipo, peso...)
-└── src/                 ← Código de la app web (React)
-```
-
----
-
-## Privacidad y qué NO subir a GitHub
-
-Estos archivos contienen datos personales o credenciales. El `.gitignore` ya los excluye, pero conviene conocerlos:
-
-| Archivo / carpeta | Qué contiene | Riesgo |
-|-------------------|--------------|--------|
-| `.env` | Email y contraseña de Garmin Connect | Acceso total a tu cuenta |
-| `public/data/` | Actividades, estadísticas y rutas GPS | Ubicación exacta, salud, hábitos |
-| `dist/data/` | Copia de los datos al hacer `npm run build` | Igual que arriba |
-| `~/.garth/` (en tu home) | Tokens de sesión de Garmin | Acceso a la API sin contraseña |
-
-**Datos sensibles dentro de los JSON:**
-- Coordenadas GPS de cada entrenamiento (pueden revelar dónde vives o entrenas)
-- Ciudades en los títulos de actividades
-- FC, VO2max, calorías, ritmos y patrones horarios
-
-**Seguro para publicar:**
-- `.env.example` (solo tiene placeholders)
-- Todo el código en `src/` y `fetch/`
-
-**Antes de hacer `git push`**, comprueba que no se cuelen datos:
-
-```bash
-git status
-```
-
-No deberían aparecer `.env` ni archivos dentro de `public/data/`. Si alguna vez los añadiste por error:
-
-```bash
-git rm -r --cached public/data/
-git rm --cached .env
-```
-
-Luego haz commit de la eliminación. Si ya los subiste a GitHub, **cambia tu contraseña de Garmin** y considera borrar el historial del repositorio.
+- The real Garmin login (including MFA) has **not been tested with a real account**; syncing and the full flow are covered by tests with a simulated Garmin. If Garmin changes its login flow, update `garmin-auth/requirements.txt` (`garminconnect`) without touching the rest.
+- The backend uses Garmin Connect's unofficial API, which can change without notice.
+- The interface has been checked with `vue-tsc`, the production build and requests through nginx; there are no automated browser tests.
