@@ -94,10 +94,13 @@ async function disconnect() {
           </div>
         </div>
 
-        <div v-if="g?.lastError" role="alert" class="px-3 py-2 rounded-lg text-xs border bg-red-950/40 border-red-800/50 text-red-300">{{ serverMessage(g.lastError) }}</div>
+        <div v-if="g?.lastError && !store.syncing" role="alert" class="px-3 py-2 rounded-lg text-xs border bg-red-950/40 border-red-800/50 text-red-300">{{ serverMessage(g.lastError) }}</div>
 
         <div v-if="!confirmingDisconnect" class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary" :disabled="store.syncing" @click="store.startSync().catch(() => {})">{{ store.syncing ? `${t('garmin.syncing')}${store.progressCounter ? ' ' + store.progressCounter : '…'}` : t('garmin.syncNow') }}</button>
+          <button type="button" class="btn btn-ghost relative overflow-hidden border border-primary/50 min-w-40" :disabled="store.syncing" @click="store.startSync().catch(() => {})">
+            <span v-if="store.syncing || store.finishing" class="absolute inset-y-0 left-0 bg-primary transition-[width] duration-500 ease-out" :style="{ width: (store.progressPct ?? 0) + '%' }" aria-hidden="true" />
+            <span class="relative" :class="(store.progressPct ?? 0) > 50 ? 'text-white' : ''">{{ store.syncing || store.finishing ? `${t('garmin.syncing')}${store.progressCounter ? ' ' + store.progressCounter : '…'}` : t('garmin.syncNow') }}</span>
+          </button>
           <button type="button" class="btn btn-ghost" @click="confirmingDisconnect = true">{{ t('garmin.disconnect') }}</button>
         </div>
 

@@ -83,13 +83,13 @@ async function logout() {
         <span v-if="lastSync" class="text-slate-600"> · {{ lastSync }}</span>
       </div>
       <div v-if="store.syncing" class="mt-2" role="status" aria-live="polite">
-        <div class="flex items-center justify-between gap-2 mb-1">
-          <span class="text-xs text-primary truncate">{{ store.progressText }}</span>
-          <span v-if="store.progressPct != null" class="text-xs text-slate-500 tabular-nums shrink-0">{{ store.progressPct }}%</span>
-        </div>
-        <div class="h-1 bg-slate-800 rounded-full overflow-hidden">
-          <div v-if="store.progressPct != null" class="h-full rounded-full transition-all duration-500" :style="{ width: store.progressPct + '%', background: 'var(--color-primary)' }" />
-          <div v-else class="h-full w-1/3 rounded-full animate-pulse" style="background: var(--color-primary)" />
+        <div class="text-xs text-primary truncate mb-1.5" :title="store.progressText">{{ store.progressText }}</div>
+        <div class="flex items-center gap-2">
+          <div class="h-1 flex-1 bg-slate-800 rounded-full overflow-hidden">
+            <div v-if="store.progressPct != null" class="h-full rounded-full transition-all duration-500" :style="{ width: store.progressPct + '%', background: 'var(--color-primary)' }" />
+            <div v-else class="h-full w-1/3 rounded-full animate-pulse" style="background: var(--color-primary)" />
+          </div>
+          <span v-if="store.progressPct != null" class="text-xs text-slate-500 tabular-nums shrink-0 w-8 text-right">{{ store.progressPct }}%</span>
         </div>
       </div>
       <div v-if="store.syncError" role="alert" class="text-xs text-red-400 mt-1 leading-tight whitespace-pre-wrap break-words max-h-40 overflow-y-auto">{{ store.syncError }}</div>

@@ -30,13 +30,14 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         var n = await db.GarminConnections
             .Where(c => c.UserId == userId && c.Status == "connected" && (!c.SyncRunning || c.SyncStartedAt < stale) && !db.Users.Any(u => u.Id == userId && u.IsBlocked))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, true).SetProperty(c => c.SyncStartedAt, DateTime.UtcNow)
-                .SetProperty(c => c.SyncPhase, (string?)null).SetProperty(c => c.SyncDone, 0).SetProperty(c => c.SyncTotal, 0));
+                .SetProperty(c => c.SyncPhase, (string?)null).SetProperty(c => c.SyncDone, 0).SetProperty(c => c.SyncTotal, 0).SetProperty(c => c.LastSyncError, (string?)null));
         return n == 1;
     }
 
     public async Task RunAsync(SyncRequest req, CancellationToken ct)
     {
         string? error = null;
+        var cancelled = false;
         try
         {
             var api = await factory.OpenAsync(req.UserId, ct) ?? throw new GarminAuthExpiredException();
@@ -54,7 +55,7 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "reauth_required"), CancellationToken.None);
         }
         catch (GarminApiException e) { error = e.Message; }
-        catch (OperationCanceledException) { error = "Sync cancelled."; }
+        catch (OperationCanceledException) { cancelled = true; }
         catch (Exception e)
         {
             log.LogError(e, "Sync failed for user {UserId}", req.UserId);
@@ -65,7 +66,9 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
             var err = error;
             await ProgressAsync(req.UserId, null, 0, 0);
             var query = db.GarminConnections.Where(c => c.UserId == req.UserId);
-            if (err is null)
+            if (cancelled) // interrupted (shutdown): free the slot, keep the previous status and timestamps
+                await query.ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, false).SetProperty(c => c.SyncStartedAt, (DateTime?)null), CancellationToken.None);
+            else if (err is null)
                 await query.ExecuteUpdateAsync(s => s.SetProperty(c => c.SyncRunning, false).SetProperty(c => c.SyncStartedAt, (DateTime?)null)
                     .SetProperty(c => c.LastSyncAt, DateTime.UtcNow).SetProperty(c => c.LastSyncError, (string?)null), CancellationToken.None);
             else // a failed run keeps the previous successful timestamp

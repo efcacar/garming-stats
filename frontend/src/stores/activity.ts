@@ -164,9 +164,13 @@ export const useActivityStore = defineStore('activity', () => {
   function reset() {
     activities.value = []; stats.value = null; records.value = null; sleep.value = []; gear.value = []; weight.value = []
     settings.value = { ...DEFAULT_SETTINGS }; uiPreferences.value = {}; detailCache.value = {}; garmin.value = null
-    revision = null; syncing.value = false; progress.value = null; syncError.value = null
+    revision = null; syncing.value = false; finishing.value = false; progress.value = null; syncError.value = null
     stopPolling()
   }
+
+  /** Keeps the progress at 100 % for a moment after a sync ends so the finished state is visible. */
+  const finishing = ref(false)
+  let finishTimer: ReturnType<typeof setTimeout> | null = null
 
   // ---- Sync ---------------------------------------------------------------------------------------------------------
   async function checkSync() {
@@ -181,6 +185,9 @@ export const useActivityStore = defineStore('activity', () => {
         if (!first) await Promise.all([loadActivities(), loadStats()])
       }
       if (wasSyncing && !s.syncing) {
+        finishing.value = true
+        if (finishTimer) clearTimeout(finishTimer)
+        finishTimer = setTimeout(() => { finishing.value = false }, 1200)
         syncError.value = s.lastError ? serverMessage(s.lastError) : null
         await Promise.all([loadActivities(), loadStats(), loadRecords(), loadSleep(), loadGear(), loadWeight(), loadSettings(), loadGarminStatus()])
       }
@@ -226,11 +233,17 @@ export const useActivityStore = defineStore('activity', () => {
     if (p.phase === 'details') return t('sync.details', { done: p.done, total: p.total })
     return t('sync.health', { done: p.done, total: p.total })
   })
-  /** 0–100 when determinate, null when the total is unknown. */
-  const progressPct = computed(() => (progress.value && progress.value.total > 0 ? Math.min(100, Math.round((progress.value.done / progress.value.total) * 100)) : null))
+  /** Overall 0–100 across the phases (details 5–60 %, sleep/weight/gear/records 60–100 %); null while the total is unknown. */
+  const progressPct = computed(() => {
+    if (finishing.value) return 100
+    const p = progress.value
+    if (!p || p.total <= 0) return null
+    const f = Math.min(1, p.done / p.total)
+    return Math.round(p.phase === 'details' ? 5 + 55 * f : p.phase === 'health' ? 60 + 40 * f : f * 100)
+  })
 
   return {
-    progress, progressCounter, progressText, progressPct,
+    progress, progressCounter, progressText, progressPct, finishing,
     activities, stats, records, sleep, gear, weight, settings, uiPreferences, loading, error, detailCache,
     garmin, syncing, syncError,
     loadActivities, loadStats, loadRecords, loadSleep, loadGear, loadWeight, loadSettings, loadGarminStatus, loadAll, reset,
