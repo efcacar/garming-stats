@@ -193,3 +193,7 @@ html[data-theme="light"] .field:-webkit-autofill { box-shadow: 0 0 0 1000px #f1f
     -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--color-slate-900);
   }
 }
+
+/* Dashboard header: follows the page theme directly (no JS state), so it can never disagree with the rest of the page. */
+.hero-bg { background: linear-gradient(135deg, #18181b 0%, #27272a 50%, #18181b 100%); }
+html[data-theme="light"] .hero-bg { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 50%, #eff6ff 100%); }

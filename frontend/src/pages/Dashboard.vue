@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { EChartsOption } from 'echarts'
-import { useActivityStore, resolvedTheme } from '../stores/activity'
+import { useActivityStore } from '../stores/activity'
 import { t } from '../i18n'
 import { formatDuration, formatPace, sportIcon, sportColor } from '../utils/formatters'
 import { daysAgo } from '../utils/date'
@@ -26,9 +26,6 @@ const tsb = computed(() => fitness.value?.tsb ?? 0)
 const ctl = computed(() => fitness.value?.ctl ?? 0)
 const atl = computed(() => fitness.value?.atl ?? 0)
 const tsbColor = computed(() => (tsb.value > 10 ? '#22c55e' : tsb.value > -5 ? 'var(--color-primary)' : tsb.value > -15 ? '#eab308' : tsb.value > -25 ? '#f97316' : '#ef4444'))
-const heroBg = computed(() => resolvedTheme.value === 'light'
-  ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 50%, #eff6ff 100%)'
-  : 'linear-gradient(135deg, #18181b 0%, #27272a 50%, #18181b 100%)')
 const vo2 = computed(() => stats.value?.currentVo2max ?? stats.value?.vo2maxHistory?.at(-1)?.value ?? null)
 
 const lastSleep = computed(() => (sleep.value.length ? sleep.value[sleep.value.length - 1] : null))
@@ -76,7 +73,7 @@ const radarOption = computed<EChartsOption>(() => {
   <EmptyState v-else-if="error || activities.length === 0" />
 
   <div v-else class="flex-1 overflow-y-auto bg-slate-950">
-    <div class="relative overflow-hidden px-6 pt-7 pb-6" :style="{ background: heroBg }">
+    <div class="hero-bg relative overflow-hidden px-6 pt-7 pb-6">
       <div class="absolute top-0 left-1/4 w-96 h-48 rounded-full opacity-10 blur-3xl pointer-events-none" :style="{ background: tsbColor }" />
 
       <div class="flex items-start justify-between mb-6">
