@@ -46,7 +46,7 @@ function option(m: typeof METRICS[number]): EChartsOption {
       axisLabel: { color: AXIS, fontSize: 10, width: 40, formatter: (n: number) => (isPace ? formatPace(n).replace(' /km', '') : String(Math.round(n))) } },
     series: [{
       type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 1.5, color: m.color }, itemStyle: { color: m.color },
-      areaStyle: { color: m.color, opacity: 0.22 }, sampling: 'lttb',
+      areaStyle: { color: m.color, opacity: 0.22, origin: isPace ? 'end' : 'auto' }, sampling: 'lttb',
       data: props.samples.map(sp => [sp.time, sp[m.key]]),
       markLine: s ? { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#cbd5e1', type: 'dashed' }, data: [{ xAxis: s.time }] } : undefined,
       markPoint: s && v != null ? { symbol: 'circle', symbolSize: 9, itemStyle: { color: m.color, borderColor: '#fff', borderWidth: 1 }, label: { show: false }, data: [{ name: 'hover', coord: [s.time, v] }] } : undefined,
