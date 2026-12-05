@@ -1,0 +1,83 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { EChartsOption } from 'echarts'
+import Chart from './Chart.vue'
+import type { ActivitySample } from '../types/garmin'
+import { formatDuration, formatPace } from '../utils/formatters'
+import { AXIS, GRID_LINE_STRONG } from '../charts/echarts'
+
+const props = defineProps<{ samples: ActivitySample[]; hoveredIndex: number | null }>()
+const emit = defineEmits<{ hover: [index: number | null] }>()
+
+const METRICS = [
+  { key: 'elevation', label: 'Altimetría', color: '#22c55e', unit: 'm' },
+  { key: 'pace', label: 'Ritmo', color: '#3b82f6', unit: '/km' },
+  { key: 'heartRate', label: 'Frecuencia cardíaca', color: '#ef4444', unit: 'bpm' },
+  { key: 'power', label: 'Potencia', color: '#a78bfa', unit: 'W' },
+] as const
+
+const selected = computed(() => (props.hoveredIndex != null ? props.samples[props.hoveredIndex] : undefined))
+
+function format(key: typeof METRICS[number]['key'], unit: string, n: number) {
+  return key === 'pace' ? formatPace(n) : `${n.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${unit}`
+}
+
+function readout(m: typeof METRICS[number]) {
+  const s = selected.value
+  if (!s) return ''
+  const v = s[m.key]
+  const dist = s.distance != null ? `${s.distance.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km` : 'Sin distancia'
+  return `${formatDuration(s.time)} · ${dist} · ${v != null ? format(m.key, m.unit, v) : 'Sin dato'}`
+}
+
+const available = (key: typeof METRICS[number]['key']) => props.samples.some(s => s[key] != null)
+
+function option(m: typeof METRICS[number]): EChartsOption {
+  const s = selected.value
+  const v = s?.[m.key]
+  const isPace = m.key === 'pace'
+  return {
+    animation: false,
+    grid: { top: 5, right: 8, bottom: 0, left: 0, containLabel: true },
+    tooltip: { trigger: 'axis', showContent: false, axisPointer: { type: 'line', lineStyle: { color: '#cbd5e1', type: 'dashed' } } },
+    xAxis: { type: 'value', min: 'dataMin', max: 'dataMax', axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { color: AXIS, fontSize: 10, formatter: (v: number) => formatDuration(v), hideOverlap: true } },
+    yAxis: { type: 'value', scale: true, inverse: isPace, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: GRID_LINE_STRONG, type: 'dashed' } },
+      axisLabel: { color: AXIS, fontSize: 10, width: 40, formatter: (n: number) => (isPace ? formatPace(n).replace(' /km', '') : String(Math.round(n))) } },
+    series: [{
+      type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 1.5, color: m.color }, itemStyle: { color: m.color },
+      areaStyle: { color: m.color, opacity: 0.22 }, sampling: 'lttb',
+      data: props.samples.map(sp => [sp.time, sp[m.key]]),
+      markLine: s ? { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#cbd5e1', type: 'dashed' }, data: [{ xAxis: s.time }] } : undefined,
+      markPoint: s && v != null ? { symbol: 'circle', symbolSize: 9, itemStyle: { color: m.color, borderColor: '#fff', borderWidth: 1 }, label: { show: false }, data: [{ name: 'hover', coord: [s.time, v] }] } : undefined,
+    }],
+  }
+}
+
+/** Charts share the same x-domain (elapsed time); map the hovered time to the nearest sample index (binary search). */
+function onHover(time: number | null) {
+  const s = props.samples
+  if (time == null || !s.length) return emit('hover', null)
+  let lo = 0
+  let hi = s.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (s[mid].time < time) lo = mid + 1
+    else hi = mid
+  }
+  const prev = lo > 0 && Math.abs(s[lo - 1].time - time) <= Math.abs(s[lo].time - time) ? lo - 1 : lo
+  emit('hover', prev)
+}
+</script>
+
+<template>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+    <section v-for="m in METRICS" :key="m.key" :aria-label="m.label" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 min-w-0">
+      <div class="flex flex-wrap justify-between gap-2 text-xs mb-2">
+        <h2 class="text-xs font-normal text-slate-500 uppercase tracking-wider">{{ m.label }}</h2>
+        <span class="text-slate-300 tabular-nums">{{ readout(m) }}</span>
+      </div>
+      <p v-if="!available(m.key)" class="text-xs text-slate-500">Sin datos registrados por Garmin.</p>
+      <Chart :option="option(m)" :height="150" @hover="onHover" />
+    </section>
+  </div>
+</template>
