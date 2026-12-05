@@ -207,6 +207,21 @@ public class IntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SessionKeyRing_IsStoredInTheDatabase_Encrypted()
+    {
+        var a = await f.NewUserAsync("keys@example.com");
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/api/auth/me")).StatusCode); // the cookie round-trips through the DB-backed key ring
+        using var scope = f.Services.CreateScope();
+        var keys = await scope.ServiceProvider.GetRequiredService<AppDbContext>().DataProtectionKeys.ToListAsync();
+        Assert.NotEmpty(keys);
+        Assert.All(keys, k =>
+        {
+            Assert.DoesNotContain("masterKey", k.Xml);   // the raw key material must not be readable from a DB dump
+            Assert.Contains("v1.", k.Xml);                // wrapped by SecretProtector
+        });
+    }
+
+    [Fact]
     public async Task Csrf_And_Validation()
     {
         var a = await f.NewUserAsync("sec@example.com");

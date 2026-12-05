@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace GarminStats.Api.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options)
-    : IdentityUserContext<AppUser, Guid>(options)
+    : IdentityUserContext<AppUser, Guid>(options), Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.IDataProtectionKeyContext
 {
+    public DbSet<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> DataProtectionKeys => Set<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
     public DbSet<GarminConnection> GarminConnections => Set<GarminConnection>();
     public DbSet<Activity> Activities => Set<Activity>();

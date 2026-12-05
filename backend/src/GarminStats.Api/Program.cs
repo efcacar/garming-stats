@@ -16,6 +16,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
                 ?? throw new InvalidOperationException("Missing ConnectionStrings__Default.")));
 
 builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
+builder.Services.AddDbDataProtection();
 
 // Garmin data API: fixed Garmin hosts only, no redirects (the Bearer token must never follow a redirect elsewhere).
 builder.Services.AddHttpClient(GarminApiFactory.ClientName, c => { c.Timeout = TimeSpan.FromSeconds(60); })
