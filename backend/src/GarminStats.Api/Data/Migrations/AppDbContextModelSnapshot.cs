@@ -22,6 +22,67 @@ namespace GarminStats.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GarminStats.Api.Data.Activity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sport")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("UserId", "StartTime");
+
+                    b.ToTable("activities", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.ActivityDetail", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ActivityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Complete")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "ActivityId");
+
+                    b.ToTable("activity_details", (string)null);
+                });
+
             modelBuilder.Entity("GarminStats.Api.Data.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -94,6 +155,127 @@ namespace GarminStats.Api.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("GarminStats.Api.Data.GarminConnection", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DataRevision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EncryptedTokens")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GarminDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("LastSyncAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastSyncError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("SyncRunning")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("SyncStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("garmin_connections", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.GearItem", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Uuid")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("UserId", "Uuid");
+
+                    b.ToTable("gear_items", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.SleepEntry", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("UserId", "Date");
+
+                    b.ToTable("sleep_entries", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.SyncToken", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("sync_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.UserRecords", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("CurrentVo2Max")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_records", (string)null);
+                });
+
             modelBuilder.Entity("GarminStats.Api.Data.UserSettings", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -134,6 +316,23 @@ namespace GarminStats.Api.Data.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("user_settings", (string)null);
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.WeightEntry", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("UserId", "Date");
+
+                    b.ToTable("weight_entries", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -200,11 +399,83 @@ namespace GarminStats.Api.Data.Migrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("GarminStats.Api.Data.Activity", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.ActivityDetail", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.Activity", null)
+                        .WithOne()
+                        .HasForeignKey("GarminStats.Api.Data.ActivityDetail", "UserId", "ActivityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.GarminConnection", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("GarminStats.Api.Data.GarminConnection", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.GearItem", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.SleepEntry", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.SyncToken", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("GarminStats.Api.Data.SyncToken", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.UserRecords", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("GarminStats.Api.Data.UserRecords", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GarminStats.Api.Data.UserSettings", b =>
                 {
                     b.HasOne("GarminStats.Api.Data.AppUser", null)
                         .WithOne()
                         .HasForeignKey("GarminStats.Api.Data.UserSettings", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GarminStats.Api.Data.WeightEntry", b =>
+                {
+                    b.HasOne("GarminStats.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
