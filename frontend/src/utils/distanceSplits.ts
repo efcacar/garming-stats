@@ -1,6 +1,6 @@
 import type { ActivitySample, Lap } from '../types/garmin'
 
-export function cyclingDistanceSplits(samples: ActivitySample[] = []): Lap[] {
+export function distanceSplits(samples: ActivitySample[] = [], size = 10): Lap[] {
   const splits: Lap[] = []
   let previous: ActivitySample = {
     time: 0, distance: 0, elevation: null, pace: null,
@@ -24,7 +24,7 @@ export function cyclingDistanceSplits(samples: ActivitySample[] = []): Lap[] {
       distance: length,
       duration,
       avgSpeed: Math.round(length / duration * 36000) / 10,
-      avgPace: null,
+      avgPace: Math.round(duration / length),
       avgHR: heartRateTime > 0 ? Math.round(heartRateTotal / heartRateTime) : null,
       avgPower: powerTime > 0 ? Math.round(powerTotal / powerTime) : null,
       elevationGain: Math.round(ascent),
@@ -47,7 +47,7 @@ export function cyclingDistanceSplits(samples: ActivitySample[] = []): Lap[] {
     let from = 0
 
     while (from < 1) {
-      const boundary = startDistance + 10
+      const boundary = startDistance + size
       const to = distanceDelta > 0
         ? Math.min(1, (boundary - previous.distance!) / distanceDelta)
         : 1
@@ -75,3 +75,5 @@ export function cyclingDistanceSplits(samples: ActivitySample[] = []): Lap[] {
   finish(previous.distance!)
   return splits
 }
+
+export const cyclingDistanceSplits = (samples: ActivitySample[] = []) => distanceSplits(samples, 10)

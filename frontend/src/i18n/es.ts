@@ -558,6 +558,8 @@ const es = {
   "zones.estimated": "Zonas estimadas en base a FC media y FCmax configurada ({n} bpm).",
   "map.noActivity": "Sin actividad",
   "wb.unclassified": "Sin clasificación",
+  "wb.tabBlocks": "Tramos de entrenamiento",
+  "wb.tabKm": "Kilómetro a kilómetro",
   "m.avgHR": "FC media",
   "stats.daysN": "{n} días",
   "srv.resetLinkInvalid": "El enlace no es válido o ha caducado. Pide uno nuevo a un administrador.",

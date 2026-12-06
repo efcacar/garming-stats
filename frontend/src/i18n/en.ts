@@ -558,6 +558,8 @@ const en: Record<string, string> = {
   "zones.estimated": "Zones estimated from average HR and the configured max HR ({n} bpm).",
   "map.noActivity": "No activity",
   "wb.unclassified": "Unclassified",
+  "wb.tabBlocks": "Workout blocks",
+  "wb.tabKm": "Kilometer by kilometer",
   "m.avgHR": "Avg HR",
   "stats.daysN": "{n} days",
   "srv.resetLinkInvalid": "The link is invalid or has expired. Ask an administrator for a new one.",

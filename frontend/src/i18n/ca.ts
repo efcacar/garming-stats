@@ -558,6 +558,8 @@ const ca: Record<string, string> = {
   "zones.estimated": "Zones estimades a partir de la FC mitjana i la FCmàx configurada ({n} bpm).",
   "map.noActivity": "Sense activitat",
   "wb.unclassified": "Sense classificació",
+  "wb.tabBlocks": "Trams d'entrenament",
+  "wb.tabKm": "Quilòmetre a quilòmetre",
   "m.avgHR": "FC mitjana",
   "stats.daysN": "{n} dies",
   "srv.resetLinkInvalid": "L'enllaç no és vàlid o ha caducat. Demana'n un de nou a un administrador.",

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { t, dateTag } from '../i18n'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { ActivitySample, Lap, Sport, WorkoutBlock } from '../types/garmin'
 import { formatDuration, formatPace } from '../utils/formatters'
-import { cyclingDistanceSplits } from '../utils/distanceSplits'
+import { distanceSplits as splitSamples } from '../utils/distanceSplits'
 import PartialsTable from './PartialsTable.vue'
 
 const props = defineProps<{ blocks: WorkoutBlock[] | undefined; laps: Lap[]; sport: Sport; samples?: ActivitySample[] }>()
@@ -17,8 +17,10 @@ const BLOCK_STYLES: Record<string, { label: string; color: string }> = {
 }
 
 const intervalBlocks = computed(() => props.blocks?.filter(b => b.type?.startsWith('INTERVAL_')) ?? [])
-const distanceSplits = computed(() => (props.sport === 'cycling' ? cyclingDistanceSplits(props.samples) : []))
-const partials = computed(() => (distanceSplits.value.length ? distanceSplits.value : props.laps))
+const distanceSplits = computed(() => (props.sport === 'cycling' ? splitSamples(props.samples, 10) : []))
+const kmSplits = computed(() => (props.sport === 'running' ? splitSamples(props.samples, 1) : []))
+const tab = ref<'blocks' | 'km'>('blocks')
+const partials = computed(() => (distanceSplits.value.length ? distanceSplits.value : kmSplits.value.length ? kmSplits.value : props.laps))
 
 const distanceLabel = (distance: number) =>
   props.sport === 'swimming' ? `${Math.round(distance * 1000)} m` : `${distance.toLocaleString(dateTag(), { maximumFractionDigits: 3 })} km`
@@ -30,7 +32,7 @@ function blockLaps(block: WorkoutBlock) {
 
 <template>
   <section v-if="!intervalBlocks.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-    <h2 class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ distanceSplits.length ? t('wb.split10') : t('wb.splitsByDist') }}</h2>
+    <h2 class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ distanceSplits.length ? t('wb.split10') : kmSplits.length ? t('wb.tabKm') : t('wb.splitsByDist') }}</h2>
     <PartialsTable v-if="partials.length > 0" :laps="partials" :sport="sport" />
     <p v-else class="text-sm text-slate-500">
       {{ blocks ? t('wb.noDistSplits') : t('wb.syncForSplits') }}
@@ -38,8 +40,18 @@ function blockLaps(block: WorkoutBlock) {
   </section>
 
   <section v-else class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
-    <h2 class="text-xs text-slate-500 uppercase tracking-wider mb-3">Tramos de entrenamiento · {{ intervalBlocks.length }}</h2>
-    <div class="space-y-2">
+    <div v-if="kmSplits.length" role="tablist" class="flex gap-1 mb-3 border-b border-slate-700/50">
+      <button
+        v-for="item in [{ id: 'blocks', label: `${t('wb.tabBlocks')} · ${intervalBlocks.length}` }, { id: 'km', label: t('wb.tabKm') }] as const" :key="item.id"
+        type="button" role="tab" :aria-selected="tab === item.id"
+        class="px-3 py-2 text-xs uppercase tracking-wider -mb-px border-b-2 transition-colors"
+        :class="tab === item.id ? 'border-primary text-slate-100' : 'border-transparent text-slate-500 hover:text-slate-300'"
+        @click="tab = item.id"
+      >{{ item.label }}</button>
+    </div>
+    <h2 v-else class="text-xs text-slate-500 uppercase tracking-wider mb-3">{{ t('wb.tabBlocks') }} · {{ intervalBlocks.length }}</h2>
+    <PartialsTable v-if="kmSplits.length && tab === 'km'" :laps="kmSplits" :sport="sport" />
+    <div v-else class="space-y-2">
       <details
         v-for="(block, index) in intervalBlocks" :key="block.index" class="group bg-slate-800/60 border border-slate-700/50 rounded-xl overflow-hidden"
         :style="{ borderLeftColor: BLOCK_STYLES[block.type ?? '']?.color ?? '#94a3b8', borderLeftWidth: '3px' }"
