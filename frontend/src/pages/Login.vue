@@ -78,7 +78,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center p-4 bg-slate-950 relative">
+  <div class="min-h-dvh flex items-center justify-center p-4 bg-slate-950 relative">
     <div class="absolute top-4 right-4"><LanguageSelect compact @change="setLocale" /></div>
     <div class="w-full max-w-sm">
       <div class="text-center mb-6">

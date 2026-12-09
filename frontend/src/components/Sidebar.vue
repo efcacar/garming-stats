@@ -61,7 +61,7 @@ async function logout() {
 
 <template>
   <aside
-    class="fixed md:static inset-y-0 left-0 z-40 w-56 shrink-0 bg-slate-900 border-r border-slate-700/50 flex flex-col h-screen overflow-y-auto transform transition-transform duration-200 ease-in-out"
+    class="fixed md:static inset-y-0 left-0 z-40 w-56 shrink-0 bg-slate-900 border-r border-slate-700/50 flex flex-col h-dvh overflow-y-auto overscroll-contain transform transition-transform duration-200 ease-in-out"
     :class="open ? 'translate-x-0' : '-translate-x-full md:translate-x-0'"
   >
     <div class="px-5 py-5 border-b border-slate-700/50">
@@ -120,7 +120,7 @@ async function logout() {
       </router-link>
     </nav>
 
-    <div class="px-3 py-3 border-t border-slate-700/50">
+    <div class="sidebar-user sticky bottom-0 px-3 pt-3 border-t border-slate-700/50">
       <div class="flex items-stretch rounded-xl border overflow-hidden transition-colors" :class="route.path.startsWith('/account') ? 'border-primary/40 bg-slate-800' : 'border-slate-700/50 bg-slate-800/40 hover:bg-slate-800'">
         <router-link to="/account" class="flex-1 min-w-0 px-3 py-2.5" :title="auth.user?.email" @click="emit('close')">
           <span class="block text-sm font-medium text-slate-200 truncate">{{ auth.user?.displayName || auth.user?.email }}</span>
