@@ -75,18 +75,23 @@ async function applyTiles() {
   const layer = TILE_LAYERS[tileStyle.value]
   let next: L.Layer
   if ('vector' in layer) {
+    let maplibreGL: typeof import('@maplibre/maplibre-gl-leaflet').maplibreGL
     try {
       // MapLibre is heavy: only load it when a vector style is chosen.
-      await Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl/dist/maplibre-gl.css')])
+      const [plugin, ml, worker] = await Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'), import('maplibre-gl/dist/maplibre-gl.css')])
+      // MapLibre 6 looks for its worker next to its own file, which the bundler moves: point it at the emitted copy.
+      ml.setWorkerUrl(new URL(worker.default, window.location.origin).href)
+      maplibreGL = plugin.maplibreGL
     } catch { if (token === tilesToken) tileError.value = true; return }
     if (token !== tilesToken || map.value !== m) return
-    const vector = L.maplibreGL({ style: layer.vector })
-    next = vector
+    const vector = maplibreGL({ style: layer.vector, attributionControl: false })
+    next = vector.addTo(m)
+    // The inner MapLibre map only exists once the layer is on the map.
     vector.getMaplibreMap().on('error', () => { if (token === tilesToken) tileError.value = true })
   } else {
     next = L.tileLayer(layer.url, { attribution: layer.attribution, maxZoom: layer.maxZoom }).on('tileerror', () => { tileError.value = true })
   }
-  next.addTo(m)
+  if (!('vector' in layer)) next.addTo(m)
   if ('vector' in layer) { attribution = layer.attribution; m.attributionControl.addAttribution(attribution) }
   tileLayer = next
   if ('bringToBack' in next) (next as L.TileLayer).bringToBack()
