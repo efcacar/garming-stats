@@ -46,7 +46,6 @@ services:
       Security__ActiveKeyId: k1
       Security__EncryptionKeys__k1: ${GARMIN_TOKEN_ENCRYPTION_KEY:?set GARMIN_TOKEN_ENCRYPTION_KEY in .env}
       Security__TrustForwardedHeaders: "true"
-      Maps__CartoKey: ${CARTO_API_KEY:-}
       Security__AllowedOrigins__0: ${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN in .env}
     read_only: true
     tmpfs: [/tmp]

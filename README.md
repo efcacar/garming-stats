@@ -42,7 +42,6 @@ cd backend/src/GarminStats.Api
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=55432;Database=garminstats;Username=garmin;Password=<the password from step 1>"
 dotnet user-secrets set "Security:EncryptionKeys:dev" "$(openssl rand -base64 32)"
 dotnet user-secrets set "GarminAuth:Secret" "<the same value as GARMIN_AUTH_SECRET from step 2>"
-dotnet user-secrets set "Maps:CartoKey" "<your CARTO key>"   # optional: enables the Streets/Dark map layers
 cd ../.. && dotnet run --project src/GarminStats.Api --urls http://localhost:5080
 
 # 4. Frontend (proxies /api → :5080)
@@ -54,7 +53,7 @@ Frontend: `npm run typecheck` · `npm run build`.
 
 ## Map layers
 
-*Terrain* and *Satellite* need no key. *Streets* and *Dark* use CARTO Basemaps, which needs a key: set `CARTO_API_KEY` in `.env` (Docker) or the `Maps:CartoKey` user-secret (development). The API hands it to the signed-in browser at runtime (`GET /api/auth/client-config`), so changing it never requires rebuilding the frontend. It is a public browser key, not a secret: restrict it to your domain in the CARTO dashboard.
+*Streets* and *Dark* are vector maps from [OpenFreeMap](https://openfreemap.org) (free, no key or account), loaded on demand with MapLibre. *Terrain* (OpenTopoMap) and *Satellite* (Esri) are raster tiles. No map layer needs an API key; the CSP in `frontend/nginx.conf` lists the tile hosts.
 
 ## Access: invitations, accounts and sessions
 

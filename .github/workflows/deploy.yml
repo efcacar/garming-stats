@@ -105,7 +105,6 @@ jobs:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           GARMIN_AUTH_SECRET: ${{ secrets.GARMIN_AUTH_SECRET }}
           GARMIN_TOKEN_ENCRYPTION_KEY: ${{ secrets.GARMIN_TOKEN_ENCRYPTION_KEY }}
-          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
           umask 077
@@ -113,7 +112,6 @@ jobs:
             printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
             printf 'GARMIN_AUTH_SECRET=%s\n' "$GARMIN_AUTH_SECRET"
             printf 'GARMIN_TOKEN_ENCRYPTION_KEY=%s\n' "$GARMIN_TOKEN_ENCRYPTION_KEY"
-            printf 'CARTO_API_KEY=%s\n' "$CARTO_API_KEY"
             printf 'PUBLIC_ORIGIN=%s\n' "$PUBLIC_ORIGIN"
             printf 'IMAGE_TAG=%s\n' "$GITHUB_SHA"
           } > "$RUNNER_TEMP/garming.env"
