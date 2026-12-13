@@ -3,11 +3,11 @@ import { t, dateTag } from '../i18n'
 import { computed } from 'vue'
 import type { EChartsOption } from 'echarts'
 import Chart from './Chart.vue'
-import type { ActivitySample } from '../types/garmin'
+import type { ActivitySample, Sport } from '../types/garmin'
 import { formatDuration, formatPace } from '../utils/formatters'
 import { AXIS, GRID_LINE_STRONG } from '../charts/echarts'
 
-const props = defineProps<{ samples: ActivitySample[]; hoveredIndex: number | null }>()
+const props = defineProps<{ samples: ActivitySample[]; hoveredIndex: number | null; sport?: Sport }>()
 const emit = defineEmits<{ hover: [index: number | null] }>()
 
 const METRICS = [
@@ -17,26 +17,36 @@ const METRICS = [
   { key: 'power', label: t('m.power'), color: '#a78bfa', unit: 'W' },
 ] as const
 
+// On a bike the pace chart shows speed (km/h) instead of min/km; samples only carry pace (sec/km).
+const isSpeed = computed(() => props.sport === 'cycling')
+const metricLabel = (m: typeof METRICS[number]) => (m.key === 'pace' && isSpeed.value ? t('m.speed') : m.label)
+const metricUnit = (m: typeof METRICS[number]) => (m.key === 'pace' && isSpeed.value ? 'km/h' : m.unit)
+function valueOf(s: ActivitySample, key: typeof METRICS[number]['key']): number | null {
+  const v = s[key]
+  if (key === 'pace' && isSpeed.value) return v != null && v > 0 ? 3600 / v : null
+  return v
+}
+
 const selected = computed(() => (props.hoveredIndex != null ? props.samples[props.hoveredIndex] : undefined))
 
 function format(key: typeof METRICS[number]['key'], unit: string, n: number) {
-  return key === 'pace' ? formatPace(n) : `${n.toLocaleString(dateTag(), { maximumFractionDigits: 1 })} ${unit}`
+  return key === 'pace' && !isSpeed.value ? formatPace(n) : `${n.toLocaleString(dateTag(), { maximumFractionDigits: 1 })} ${unit}`
 }
 
 function readout(m: typeof METRICS[number]) {
   const s = selected.value
   if (!s) return ''
-  const v = s[m.key]
+  const v = valueOf(s, m.key)
   const dist = s.distance != null ? `${s.distance.toLocaleString(dateTag(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km` : t('m.noDistance')
-  return `${formatDuration(s.time)} · ${dist} · ${v != null ? format(m.key, m.unit, v) : t('ch.noValue')}`
+  return `${formatDuration(s.time)} · ${dist} · ${v != null ? format(m.key, metricUnit(m), v) : t('ch.noValue')}`
 }
 
 const available = (key: typeof METRICS[number]['key']) => props.samples.some(s => s[key] != null)
 
 function option(m: typeof METRICS[number]): EChartsOption {
   const s = selected.value
-  const v = s?.[m.key]
-  const isPace = m.key === 'pace'
+  const v = s ? valueOf(s, m.key) : null
+  const isPace = m.key === 'pace' && !isSpeed.value
   return {
     animation: false,
     grid: { top: 5, right: 8, bottom: 0, left: 0, containLabel: true },
@@ -47,7 +57,7 @@ function option(m: typeof METRICS[number]): EChartsOption {
     series: [{
       type: 'line', showSymbol: false, connectNulls: false, lineStyle: { width: 1.5, color: m.color }, itemStyle: { color: m.color },
       areaStyle: { color: m.color, opacity: 0.22, origin: isPace ? 'end' : 'auto' }, sampling: 'lttb',
-      data: props.samples.map(sp => [sp.time, sp[m.key]]),
+      data: props.samples.map(sp => [sp.time, valueOf(sp, m.key)]),
       markLine: s ? { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#cbd5e1', type: 'dashed' }, data: [{ xAxis: s.time }] } : undefined,
       markPoint: s && v != null ? { symbol: 'circle', symbolSize: 9, itemStyle: { color: m.color, borderColor: '#fff', borderWidth: 1 }, label: { show: false }, data: [{ name: 'hover', coord: [s.time, v] }] } : undefined,
     }],
@@ -72,9 +82,9 @@ function onHover(time: number | null) {
 
 <template>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
-    <section v-for="m in METRICS" :key="m.key" :aria-label="m.label" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 min-w-0">
+    <section v-for="m in METRICS" :key="m.key" :aria-label="metricLabel(m)" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 min-w-0">
       <div class="flex flex-wrap justify-between gap-2 text-xs mb-2">
-        <h2 class="text-xs font-normal text-slate-500 uppercase tracking-wider">{{ m.label }}</h2>
+        <h2 class="text-xs font-normal text-slate-500 uppercase tracking-wider">{{ metricLabel(m) }}</h2>
         <span class="text-slate-300 tabular-nums">{{ readout(m) }}</span>
       </div>
       <p v-if="!available(m.key)" class="text-xs text-slate-500">{{ t('ch.noData') }}</p>

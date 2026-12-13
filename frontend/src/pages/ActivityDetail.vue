@@ -128,7 +128,7 @@ function seek(e: Event) { hoveredSample.value = null; playback.seek(Number((e.ta
       <ActivityMap :coords="detail.gpxCoords" :sport="act.sport" :height="320" :hovered-idx="hoveredIdx" :hovered-position="hoverPosition" />
     </div>
 
-    <ActivityCharts v-if="detail?.samples?.length" :samples="detail.samples" :hovered-index="selectedIndex" @hover="onChartHover" />
+    <ActivityCharts v-if="detail?.samples?.length" :samples="detail.samples" :sport="act.sport" :hovered-index="selectedIndex" @hover="onChartHover" />
     <ElevationChart v-else-if="detail?.gpxCoords?.length" :coords="detail.gpxCoords" @hover="hoveredIdx = $event" />
     <p v-if="detail && !detail.samples" class="text-xs text-slate-500 mb-4">{{ t('det.updateForCharts') }}</p>
 
