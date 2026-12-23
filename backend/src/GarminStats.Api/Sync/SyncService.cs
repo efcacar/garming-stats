@@ -264,7 +264,8 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
             {
                 var zip = await api.GetBytesAsync($"download-service/files/activity/{id}", ct);
                 var fit = zip is null ? null : FitWorkout.ExtractFit(zip);
-                return fit is null ? null : new JsonObject { ["targets"] = FitWorkout.ParseTargets(fit) };
+                // No file (e.g. manual activities) just means no targets; it must not leave the activity "incomplete".
+                return new JsonObject { ["targets"] = fit is null ? new JsonArray() : FitWorkout.ParseTargets(fit) };
             },
             n => n is JsonObject, n => n["targets"]!.DeepClone());
 
