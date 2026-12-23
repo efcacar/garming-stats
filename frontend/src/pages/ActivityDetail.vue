@@ -134,7 +134,7 @@ function seek(e: Event) { hoveredSample.value = null; playback.seek(Number((e.ta
 
     <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4 items-start">
       <div class="min-w-0">
-        <WorkoutBlocks v-if="detail" :blocks="detail.workoutBlocks" :laps="detail.laps" :sport="act.sport" :samples="detail.samples" />
+        <WorkoutBlocks v-if="detail" :blocks="detail.workoutBlocks" :targets="detail.workoutTargets" :laps="detail.laps" :sport="act.sport" :samples="detail.samples" />
       </div>
       <div class="min-w-0 space-y-4">
         <section v-if="detail?.hrZones?.length" class="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">

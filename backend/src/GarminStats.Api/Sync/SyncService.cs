@@ -259,6 +259,15 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
             n => n is JsonArray a && a.All(i => i is JsonObject o && !string.IsNullOrEmpty(Str(o["uuid"]))), n => NormalizeGear(n.AsArray()));
         await Run("workoutBlocks", () => api.GetJsonAsync($"activity-service/activity/{id}/typedsplits", null, ct),
             n => n?["splits"] is JsonArray, NormalizeWorkoutBlocks);
+        // Planned targets (pace / power / HR per step) come from the workout the activity was started from, if any.
+        await Run("workoutTargets", async () =>
+            {
+                var one = await api.GetJsonAsync($"activity-service/activity/{id}", null, ct);
+                var workoutId = Num(one?["workoutId"]);
+                if (workoutId is not > 0) return new JsonObject();
+                return await api.GetJsonAsync($"workout-service/workout/{(long)workoutId.Value}", null, ct);
+            },
+            n => n is JsonObject, n => NormalizeWorkoutTargets(n));
 
         var sport = activity.Sport;
         var coords = cached["gpxCoords"] as JsonArray;

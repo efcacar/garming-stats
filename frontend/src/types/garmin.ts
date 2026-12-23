@@ -27,6 +27,13 @@ export interface WorkoutBlock extends Lap {
   lapIndexes: number[]
 }
 
+export interface WorkoutTarget {
+  stepType: string | null
+  type: 'pace' | 'power' | 'hr' | null
+  low: number | null   // sec/km (pace), watts or bpm
+  high: number | null
+}
+
 export interface ActivitySummary {
   id: number
   title: string
@@ -70,6 +77,7 @@ export interface ActivitySample {
 export interface ActivityDetail extends ActivitySummary {
   samples?: ActivitySample[]
   workoutBlocks?: WorkoutBlock[]
+  workoutTargets?: WorkoutTarget[]
   gear?: GearItem[]
   laps: Lap[]
   hrZones: HRZone[]
