@@ -262,9 +262,8 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         // Planned targets (pace / power / HR per step) come from the workout the activity was started from, if any.
         await Run("workoutTargets", async () =>
             {
-                var one = await api.GetJsonAsync($"activity-service/activity/{id}", null, ct);
-                var workoutId = Num(one?["workoutId"]);
-                if (workoutId is not > 0) return new JsonObject();
+                var workoutId = await FindWorkoutIdAsync(api, summary, id, ct);
+                if (workoutId is not > 0) { log.LogInformation("Activity {Id} has no linked workout; no targets to sync.", id); return new JsonObject(); }
                 return await api.GetJsonAsync($"workout-service/workout/{(long)workoutId.Value}", null, ct);
             },
             n => n is JsonObject, n => NormalizeWorkoutTargets(n));
@@ -288,6 +287,24 @@ public sealed class SyncService(AppDbContext db, IGarminApiFactory factory, ICon
         row.Data = full.ToJsonString(); row.Complete = complete; row.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>The workout id is in the activity listing; older stored summaries lack it, so look it up there (newest pages first).</summary>
+    private static async Task<double?> FindWorkoutIdAsync(GarminApi api, JsonObject summary, long id, CancellationToken ct)
+    {
+        if (Num(summary["workoutId"]) is > 0 and var known) return known;
+        var one = await api.GetJsonAsync($"activity-service/activity/{id}", null, ct);
+        var fromOne = Num(one?["workoutId"]) ?? Num(one?["metadataDTO"]?["workoutId"]);
+        if (fromOne is > 0) return fromOne;
+        for (var start = 0; start < 500; start += 100)
+        {
+            var page = (await api.GetJsonAsync("activitylist-service/activities/search/activities",
+                new Dictionary<string, string> { ["start"] = start.ToString(), ["limit"] = "100" }, ct))?.AsArray();
+            if (page is null || page.Count == 0) break;
+            var hit = page.FirstOrDefault(a => Num(a?["activityId"]) == id);
+            if (hit is not null) return Num(hit["workoutId"]);
+        }
+        return null;
     }
 
     private static bool SectionDone(JsonObject cached, string field)

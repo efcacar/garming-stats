@@ -90,6 +90,7 @@ public static class GarminNormalizer
             ["aerobicTE"] = Val(N(a, "aerobicTrainingEffect")),
             ["anaerobicTE"] = Val(N(a, "anaerobicTrainingEffect")),
         };
+        if (N(a, "workoutId") is > 0 and var workoutId) summary["workoutId"] = Val(workoutId);
         if (sport == "swimming")
         {
             summary["swolf"] = Val(N(a, "averageSwolf"));
