@@ -199,51 +199,6 @@ public static class GarminNormalizer
         return blocks;
     }
 
-    /// <summary>
-    /// Flattens a Garmin workout definition into execution-ordered steps with their target (pace sec/km, power W or HR bpm).
-    /// Repeat groups are expanded so the list lines up with the activity's interval blocks.
-    /// </summary>
-    public static JsonArray NormalizeWorkoutTargets(JsonNode? workout)
-    {
-        var steps = new JsonArray();
-        void Walk(JsonNode? node, int depth)
-        {
-            if (depth > 8) return;
-            foreach (var step in node?.AsArray() ?? [])
-            {
-                if (step is not JsonObject s) continue;
-                if (s["workoutSteps"] is JsonArray children)
-                {
-                    var times = (int)Math.Clamp(N(s, "numberOfIterations") ?? 1, 1, 100);
-                    for (var i = 0; i < times; i++) Walk(children, depth + 1);
-                    continue;
-                }
-                var key = Str(s["targetType"]?["workoutTargetTypeKey"]) ?? "no.target";
-                var one = N(s, "targetValueOne");
-                var two = N(s, "targetValueTwo");
-                string? type = null;
-                double? low = null, high = null;
-                if (one is > 0 && two is > 0)
-                {
-                    var (a, b) = (Math.Min(one.Value, two.Value), Math.Max(one.Value, two.Value));
-                    if (key is "pace.zone" or "speed.zone") { type = "pace"; low = R(1000 / b); high = R(1000 / a); } // m/s → sec/km
-                    else if (key.StartsWith("power")) { type = "power"; low = R(a); high = R(b); }
-                    else if (key.StartsWith("heart.rate")) { type = "hr"; low = R(a); high = R(b); }
-                }
-                steps.Add(new JsonObject
-                {
-                    ["stepType"] = Str(s["stepType"]?["stepTypeKey"]),
-                    ["type"] = type,
-                    ["low"] = Val(low),
-                    ["high"] = Val(high),
-                });
-            }
-        }
-        var segments = workout?["workoutSegments"]?.AsArray() ?? [];
-        foreach (var seg in segments) Walk(seg?["workoutSteps"], 0);
-        return steps;
-    }
-
     public static JsonArray NormalizeGear(JsonArray raw)
     {
         var arr = new JsonArray();

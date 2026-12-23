@@ -25,16 +25,13 @@ const partials = computed(() => (distanceSplits.value.length ? distanceSplits.va
 const distanceLabel = (distance: number) =>
   props.sport === 'swimming' ? `${Math.round(distance * 1000)} m` : `${distance.toLocaleString(dateTag(), { maximumFractionDigits: 3 })} km`
 
-// Garmin's workout steps run in the same order as the interval blocks; if the counts differ we can't pair them reliably.
-const targetFor = computed(() => {
-  const list = props.targets ?? []
-  const paired = list.length === intervalBlocks.value.length
-  return (index: number) => (paired ? list[index] : undefined)
-})
+// Each lap carries the workout step it belongs to; a block takes the target of its first lap that has one.
+const targetFor = (block: WorkoutBlock) =>
+  block.lapIndexes.map(i => props.targets?.find(t => t.lapIndex === i)).find(Boolean)
 
 type Verdict = 'ok' | 'slow' | 'fast' | 'low' | 'high'
 function evaluate(block: WorkoutBlock, target: WorkoutTarget | undefined) {
-  if (!target?.type || target.low == null || target.high == null) return null
+  if (!target) return null
   const { type, low, high } = target
   const actual = type === 'pace' ? block.avgPace : type === 'power' ? block.avgPower : block.avgHR
   if (actual == null) return null
@@ -97,7 +94,7 @@ function blockLaps(block: WorkoutBlock) {
           <div v-if="sport === 'cycling' && block.avgSpeed != null" class="text-sm tabular-nums text-slate-300">{{ block.avgSpeed }} km/h</div>
           <div v-if="sport === 'cycling' && block.avgPower != null" class="text-sm tabular-nums text-slate-300">{{ block.avgPower }} W</div>
           <div v-if="block.avgHR != null" class="text-xs text-slate-400">{{ block.avgHR }} bpm</div>
-          <template v-for="ev in [evaluate(block, targetFor(index))]" :key="ev?.text">
+          <template v-for="ev in [evaluate(block, targetFor(block))]" :key="ev?.text">
             <div v-if="ev" class="basis-full pl-5 text-xs tabular-nums flex flex-wrap gap-x-2">
               <span class="text-slate-500">{{ t('wb.target') }}: {{ ev.text }}</span>
               <span :class="VERDICT_CLASS[ev.verdict]">

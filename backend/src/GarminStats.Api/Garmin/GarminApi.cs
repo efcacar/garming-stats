@@ -162,6 +162,14 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
         return await resp.Content.ReadAsStringAsync(ct);
     }
 
+    public async Task<byte[]?> GetBytesAsync(string path, CancellationToken ct = default)
+    {
+        using var resp = await SendAsync(path, null, ct);
+        if (resp.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return null;
+        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin responded {(int)resp.StatusCode}.", resp.StatusCode);
+        return await resp.Content.ReadAsByteArrayAsync(ct);
+    }
+
     public async Task<string> GetDisplayNameAsync(CancellationToken ct)
     {
         if (_displayName is not null) return _displayName;

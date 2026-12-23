@@ -28,10 +28,11 @@ export interface WorkoutBlock extends Lap {
 }
 
 export interface WorkoutTarget {
-  stepType: string | null
-  type: 'pace' | 'power' | 'hr' | null
-  low: number | null   // sec/km (pace), watts or bpm
-  high: number | null
+  lapIndex: number     // matches Lap.index
+  stepIndex: number
+  type: 'pace' | 'power' | 'hr'
+  low: number          // sec/km (pace), watts or bpm
+  high: number
 }
 
 export interface ActivitySummary {
