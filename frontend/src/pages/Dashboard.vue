@@ -149,24 +149,6 @@ const radarOption = computed<EChartsOption>(() => {
     </div>
 
     <div class="px-6 py-5 space-y-5">
-      <section v-if="workoutsLoading || workoutsError || pendingTodayWorkouts.length" class="rounded-xl border border-primary/20 bg-primary/5 p-4">
-        <div class="flex items-center justify-between mb-2">
-          <div class="text-xs text-slate-400 uppercase tracking-widest">{{ t('dash.todayWorkout') }}</div>
-          <button v-if="workoutsError" class="text-xs text-primary hover:text-primary/80" @click="loadTodayWorkouts">{{ t('common.retry') }}</button>
-        </div>
-        <div v-if="workoutsLoading" class="text-sm text-slate-500">{{ t('common.loading') }}</div>
-        <div v-else-if="workoutsError" class="text-sm text-rose-300">{{ t('dash.workoutError') }}</div>
-        <div v-else class="space-y-2">
-          <div v-for="(workout, index) in pendingTodayWorkouts" :key="workout.scheduledWorkoutId ?? `${workout.workoutId}-${index}`" class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="text-sm font-semibold text-slate-100 truncate">{{ workout.name }}</div>
-              <div v-if="workout.sport" class="text-xs text-slate-500">{{ workout.sport }}</div>
-            </div>
-            <div v-if="workout.durationSeconds" class="shrink-0 text-xs text-slate-400">{{ formatDuration(workout.durationSeconds) }}</div>
-          </div>
-        </div>
-      </section>
-
       <WeeklySummary />
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -205,6 +187,24 @@ const radarOption = computed<EChartsOption>(() => {
           </router-link>
           <div v-else class="text-xs text-slate-500 uppercase tracking-wider">{{ t('dash.sleep') }}</div>
         </div>
+
+        <section v-if="workoutsLoading || workoutsError || pendingTodayWorkouts.length" class="rounded-xl border border-primary/20 bg-primary/5 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs text-slate-400 uppercase tracking-widest">{{ t('dash.todayWorkout') }}</div>
+            <button v-if="workoutsError" class="text-xs text-primary hover:text-primary/80" @click="loadTodayWorkouts">{{ t('common.retry') }}</button>
+          </div>
+          <div v-if="workoutsLoading" class="text-sm text-slate-500">{{ t('common.loading') }}</div>
+          <div v-else-if="workoutsError" class="text-sm text-rose-300">{{ t('dash.workoutError') }}</div>
+          <div v-else class="space-y-2">
+            <div v-for="(workout, index) in pendingTodayWorkouts" :key="workout.scheduledWorkoutId ?? `${workout.workoutId}-${index}`" class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold text-slate-100 truncate">{{ workout.name }}</div>
+                <div v-if="workout.sport" class="text-xs text-slate-500">{{ workout.sport }}</div>
+              </div>
+              <div v-if="workout.durationSeconds" class="shrink-0 text-xs text-slate-400">{{ formatDuration(workout.durationSeconds) }}</div>
+            </div>
+          </div>
+        </section>
 
         <div class="bg-slate-800/50 border border-slate-700/40 rounded-xl p-5">
           <div class="text-xs text-slate-500 uppercase tracking-wider mb-1">{{ t('dash.zones30') }}</div>
