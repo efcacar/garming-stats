@@ -224,3 +224,15 @@ html[data-theme="light"] .sidebar-user { background-color: rgb(255 255 255 / 0.9
 }
 /* No double-tap-to-zoom on controls/pages; pinch-zoom still works. */
 html { touch-action: manipulation; }
+
+/* iOS (installed web app): backdrop-filter layers can paint stale/blurred until something forces a repaint.
+   The mobile top bar is solid (nothing worth blurring behind it), and the off-canvas sidebar is `invisible` while
+   closed (see Sidebar.vue) so its blur layer is not composited at all. `fixed` backgrounds are also unreliable there. */
+.app-topbar {
+  background-color: #0c0c0f; background-image: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme="light"] .app-topbar { background-color: #fff; }
+@media (pointer: coarse) {
+  body { background-attachment: scroll; }
+}
