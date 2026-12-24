@@ -43,6 +43,7 @@ const pendingTodayWorkouts = computed(() => {
     .filter((id): id is number => id != null))
   return todayWorkouts.value.filter(workout => workout.workoutId == null || !completedIds.has(workout.workoutId))
 })
+const showTodayWorkouts = computed(() => workoutsLoading.value || workoutsError.value || pendingTodayWorkouts.value.length > 0)
 
 async function loadTodayWorkouts() {
   workoutsLoading.value = true
@@ -151,17 +152,17 @@ const radarOption = computed<EChartsOption>(() => {
     <div class="px-6 py-5 space-y-5">
       <WeeklySummary />
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="bg-slate-800/50 border border-slate-700/40 rounded-xl p-5">
+      <div class="grid grid-cols-1 gap-4" :class="showTodayWorkouts ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
+        <div class="min-w-0 bg-slate-800/50 border border-slate-700/40 rounded-xl p-5">
           <router-link v-if="lastSleep" to="/sleep" class="block h-full group">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div class="flex items-center gap-2">
                 <span class="text-base">🌙</span>
                 <div><div class="text-xs font-medium text-slate-300">{{ t('dash.lastNight') }}</div><div class="text-xs text-slate-600">{{ lastSleep.date }}</div></div>
               </div>
               <span class="text-xs text-slate-600 group-hover:text-primary transition-colors">{{ t('dash.seeHistory') }}</span>
             </div>
-            <div class="flex items-center gap-4 mb-4">
+            <div class="flex flex-wrap items-center gap-4 mb-4">
               <div v-if="lastSleep.score != null" class="relative shrink-0">
                 <svg width="56" height="56" viewBox="0 0 56 56">
                   <circle cx="28" cy="28" r="23" fill="none" stroke="#1e293b" stroke-width="5" />
@@ -177,7 +178,7 @@ const radarOption = computed<EChartsOption>(() => {
               <div :style="{ width: `${pct(lastSleep.lightSeconds)}%`, background: '#475569' }" />
               <div :style="{ width: `${pct(lastSleep.awakeSeconds)}%`, background: '#ef444430' }" />
             </div>
-            <div class="flex gap-3">
+            <div class="flex flex-wrap gap-3">
               <div class="flex-1 bg-slate-900/50 rounded-lg px-2 py-1.5 text-center"><div class="text-xs font-semibold text-indigo-400">{{ hrs(lastSleep.deepSeconds) }}</div><div class="text-xs text-slate-600">{{ t('dash.deep') }}</div></div>
               <div class="flex-1 bg-slate-900/50 rounded-lg px-2 py-1.5 text-center"><div class="text-xs font-semibold text-purple-400">{{ hrs(lastSleep.remSeconds) }}</div><div class="text-xs text-slate-600">REM</div></div>
               <div class="flex-1 bg-slate-900/50 rounded-lg px-2 py-1.5 text-center"><div class="text-xs font-semibold text-slate-400">{{ hrs(lastSleep.lightSeconds) }}</div><div class="text-xs text-slate-600">{{ t('dash.light') }}</div></div>
@@ -188,7 +189,7 @@ const radarOption = computed<EChartsOption>(() => {
           <div v-else class="text-xs text-slate-500 uppercase tracking-wider">{{ t('dash.sleep') }}</div>
         </div>
 
-        <section v-if="workoutsLoading || workoutsError || pendingTodayWorkouts.length" class="rounded-xl border border-primary/20 bg-primary/5 p-4">
+        <section v-if="showTodayWorkouts" class="min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-4">
           <div class="flex items-center justify-between mb-2">
             <div class="text-xs text-slate-400 uppercase tracking-widest">{{ t('dash.todayWorkout') }}</div>
             <button v-if="workoutsError" class="text-xs text-primary hover:text-primary/80" @click="loadTodayWorkouts">{{ t('common.retry') }}</button>
@@ -206,7 +207,7 @@ const radarOption = computed<EChartsOption>(() => {
           </div>
         </section>
 
-        <div class="bg-slate-800/50 border border-slate-700/40 rounded-xl p-5">
+        <div class="min-w-0 bg-slate-800/50 border border-slate-700/40 rounded-xl p-5">
           <div class="text-xs text-slate-500 uppercase tracking-wider mb-1">{{ t('dash.zones30') }}</div>
           <div class="text-xs mb-2" :style="{ color: zone.isAerobicFocused ? '#22c55e' : '#eab308' }">{{ zone.isAerobicFocused ? t('dash.goodBase') : t('dash.moreZ12') }}</div>
           <Chart :option="radarOption" :height="180" />
