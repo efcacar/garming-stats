@@ -23,8 +23,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Garmin Stats" />
-    <!-- Opaque dark status bar: the app is dark-first and this keeps content below the clock/notch -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- The page extends under the status bar (viewport-fit=cover), so the layout pads itself with env(safe-area-inset-*).
+         "default" lets iOS pick light/dark status-bar text to match the system, which works with both app themes. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-icon-180x180.png" />
   </head>

@@ -68,7 +68,7 @@ async function logout() {
 
 <template>
   <aside
-    class="fixed md:static inset-y-0 left-0 z-40 w-56 shrink-0 bg-slate-900 border-r border-slate-700/50 flex flex-col h-dvh overflow-y-auto overscroll-contain transform transition-[transform,visibility] duration-200 ease-in-out"
+    class="fixed md:static inset-y-0 left-0 z-40 w-56 shrink-0 bg-slate-900 border-r border-slate-700/50 flex flex-col h-dvh pt-[env(safe-area-inset-top)] md:pt-0 overflow-y-auto overscroll-contain transform transition-[transform,visibility] duration-200 ease-in-out"
     :class="open ? 'translate-x-0 visible' : '-translate-x-full invisible md:visible md:translate-x-0'"
   >
     <div class="px-5 py-5 border-b border-slate-700/50">
