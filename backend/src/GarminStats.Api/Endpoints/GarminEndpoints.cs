@@ -153,6 +153,32 @@ public static class GarminEndpoints
             return Results.Content("[" + string.Join(",", rows) + "]", "application/json");
         });
 
+        g.MapGet("/workouts/today", async (DateOnly date, ClaimsPrincipal user, IGarminApiFactory factory, CancellationToken ct) =>
+        {
+            var api = await factory.OpenAsync(user.UserId(), ct);
+            if (api is null) return Results.Ok(Array.Empty<object>());
+            try
+            {
+                var day = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var response = await api.GetJsonAsync("workout-service/schedule/workoutScheduleByPeriod",
+                    new Dictionary<string, string> { ["startDate"] = day, ["endDate"] = day }, ct);
+                if (response is null) return Results.Ok(Array.Empty<object>());
+                var workouts = GetWorkoutRows(response);
+                if (workouts is null) return Results.Json(new { error = "Garmin returned an unexpected workout schedule." }, statusCode: 502);
+
+                var result = workouts.OfType<JsonObject>().Select(workout => new
+                {
+                    workoutId = Num(workout["workoutId"]) is { } id ? (long?)id : null,
+                    scheduledWorkoutId = Num(workout["scheduledWorkoutId"]) is { } scheduledId ? (long?)scheduledId : null,
+                    name = Str(workout["workoutName"]) ?? Str(workout["name"]) ?? Str(workout["title"]) ?? "",
+                    sport = Str(workout["workoutType"]) ?? Str(workout["sportTypeKey"]),
+                    durationSeconds = Num(workout["estimatedDurationInSecs"]) ?? Num(workout["durationInSeconds"]) ?? Num(workout["duration"]),
+                }).Where(workout => !string.IsNullOrWhiteSpace(workout.name)).ToArray();
+                return Results.Ok(result);
+            }
+            catch (GarminApiException e) { return Results.Json(new { error = e.Message }, statusCode: 502); }
+        });
+
         g.MapGet("/activities/{id:long}", async (long id, ClaimsPrincipal user, AppDbContext db) =>
         {
             var uid = user.UserId();
@@ -251,6 +277,15 @@ public static class GarminEndpoints
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
     private static double? Num(JsonNode? n) => GarminNormalizer.Num(n);
     private static string? Str(JsonNode? n) => GarminNormalizer.Str(n);
+
+    private static JsonArray? GetWorkoutRows(JsonNode? response)
+    {
+        if (response is JsonArray rows) return rows;
+        if (response is not JsonObject obj) return null;
+        foreach (var key in new[] { "workouts", "scheduledWorkouts", "workoutSchedule", "workoutScheduleSummaries" })
+            if (obj[key] is JsonArray values) return values;
+        return null;
+    }
 
     private static async Task<IResult> SaveConnection(LoginResult result, Guid userId, AppDbContext db, ISecretProtector protector,
         IHttpClientFactory http, CancellationToken ct)

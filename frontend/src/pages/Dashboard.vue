@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import type { EChartsOption } from 'echarts'
 import { useActivityStore } from '../stores/activity'
+import { api } from '../api/http'
 import { t } from '../i18n'
 import { formatDuration, formatPace, sportIcon, sportColor } from '../utils/formatters'
 import { daysAgo } from '../utils/date'
+import type { ScheduledWorkout } from '../types/garmin'
 import { useFitnessHistory } from '../composables/useFitnessHistory'
 import { useTrainingStreak } from '../composables/useTrainingStreak'
 import { useZoneDistribution } from '../composables/useZoneDistribution'
@@ -18,6 +20,9 @@ import { cssColor, tooltipStyle } from '../charts/echarts'
 
 const store = useActivityStore()
 const { activities, stats, sleep, loading, error } = storeToRefs(store)
+const todayWorkouts = ref<ScheduledWorkout[]>([])
+const workoutsLoading = ref(false)
+const workoutsError = ref(false)
 const { current: fitness, sparkPoints } = useFitnessHistory()
 const streak = useTrainingStreak()
 const zone = useZoneDistribution(30)
@@ -27,6 +32,31 @@ const ctl = computed(() => fitness.value?.ctl ?? 0)
 const atl = computed(() => fitness.value?.atl ?? 0)
 const tsbColor = computed(() => (tsb.value > 10 ? '#22c55e' : tsb.value > -5 ? 'var(--color-primary)' : tsb.value > -15 ? '#eab308' : tsb.value > -25 ? '#f97316' : '#ef4444'))
 const vo2 = computed(() => stats.value?.currentVo2max ?? stats.value?.vo2maxHistory?.at(-1)?.value ?? null)
+const today = () => {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+const pendingTodayWorkouts = computed(() => {
+  const completedIds = new Set(activities.value
+    .filter(activity => activity.startTime.slice(0, 10) === today())
+    .map(activity => activity.workoutId)
+    .filter((id): id is number => id != null))
+  return todayWorkouts.value.filter(workout => workout.workoutId == null || !completedIds.has(workout.workoutId))
+})
+
+async function loadTodayWorkouts() {
+  workoutsLoading.value = true
+  workoutsError.value = false
+  try {
+    todayWorkouts.value = await api.get<ScheduledWorkout[]>(`/api/workouts/today?date=${today()}`)
+  } catch {
+    workoutsError.value = true
+  } finally {
+    workoutsLoading.value = false
+  }
+}
+
+onMounted(loadTodayWorkouts)
 
 const lastSleep = computed(() => (sleep.value.length ? sleep.value[sleep.value.length - 1] : null))
 const hrs = (s: number) => `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
@@ -70,7 +100,7 @@ const radarOption = computed<EChartsOption>(() => {
 
 <template>
   <div v-if="loading" class="flex-1 flex items-center justify-center"><div class="text-slate-400 animate-pulse text-sm">{{ t('common.loading') }}</div></div>
-  <EmptyState v-else-if="error || activities.length === 0" />
+  <EmptyState v-else-if="error || (activities.length === 0 && !workoutsLoading && !workoutsError && pendingTodayWorkouts.length === 0)" />
 
   <div v-else class="flex-1 overflow-y-auto bg-slate-950">
     <div class="hero-bg relative overflow-hidden px-6 pt-7 pb-6">
@@ -119,6 +149,24 @@ const radarOption = computed<EChartsOption>(() => {
     </div>
 
     <div class="px-6 py-5 space-y-5">
+      <section v-if="workoutsLoading || workoutsError || pendingTodayWorkouts.length" class="rounded-xl border border-primary/20 bg-primary/5 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-xs text-slate-400 uppercase tracking-widest">{{ t('dash.todayWorkout') }}</div>
+          <button v-if="workoutsError" class="text-xs text-primary hover:text-primary/80" @click="loadTodayWorkouts">{{ t('common.retry') }}</button>
+        </div>
+        <div v-if="workoutsLoading" class="text-sm text-slate-500">{{ t('common.loading') }}</div>
+        <div v-else-if="workoutsError" class="text-sm text-rose-300">{{ t('dash.workoutError') }}</div>
+        <div v-else class="space-y-2">
+          <div v-for="(workout, index) in pendingTodayWorkouts" :key="workout.scheduledWorkoutId ?? `${workout.workoutId}-${index}`" class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-100 truncate">{{ workout.name }}</div>
+              <div v-if="workout.sport" class="text-xs text-slate-500">{{ workout.sport }}</div>
+            </div>
+            <div v-if="workout.durationSeconds" class="shrink-0 text-xs text-slate-400">{{ formatDuration(workout.durationSeconds) }}</div>
+          </div>
+        </div>
+      </section>
+
       <WeeklySummary />
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

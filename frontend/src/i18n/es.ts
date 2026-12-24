@@ -256,6 +256,8 @@ const es = {
   "dash.zones30": "Zonas FC · 30 días",
   "dash.goodBase": "✅ Buena base aeróbica (Z1+Z2 >60%)",
   "dash.moreZ12": "⚠️ Añade más entrenamiento en Z1–Z2",
+  "dash.todayWorkout": "Entrenamiento de hoy",
+  "dash.workoutError": "No se pudo cargar el entrenamiento de hoy.",
   "dash.timePct": "Tiempo (%)",
   "dash.latest": "Últimas actividades",
   "dash.seeAll": "Ver todas →",

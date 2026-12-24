@@ -256,6 +256,8 @@ const en: Record<string, string> = {
   "dash.zones30": "HR zones · 30 days",
   "dash.goodBase": "✅ Good aerobic base (Z1+Z2 >60%)",
   "dash.moreZ12": "⚠️ Add more training in Z1–Z2",
+  "dash.todayWorkout": "Today's workout",
+  "dash.workoutError": "Today's workout could not be loaded.",
   "dash.timePct": "Time (%)",
   "dash.latest": "Latest activities",
   "dash.seeAll": "View all →",

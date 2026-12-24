@@ -256,6 +256,8 @@ const ca: Record<string, string> = {
   "dash.zones30": "Zones FC · 30 dies",
   "dash.goodBase": "✅ Bona base aeròbica (Z1+Z2 >60%)",
   "dash.moreZ12": "⚠️ Afig més entrenament en Z1–Z2",
+  "dash.todayWorkout": "Entrenament de hui",
+  "dash.workoutError": "No s'ha pogut carregar l'entrenament de hui.",
   "dash.timePct": "Temps (%)",
   "dash.latest": "Últimes activitats",
   "dash.seeAll": "Veure-les totes →",

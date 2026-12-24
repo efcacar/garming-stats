@@ -37,6 +37,7 @@ export interface WorkoutTarget {
 
 export interface ActivitySummary {
   id: number
+  workoutId?: number | null
   title: string
   sport: Sport
   startTime: string    // ISO local datetime
@@ -62,6 +63,14 @@ export interface ActivitySummary {
   // Swimming only
   swolf?: number | null
   avgStrokesPerLength?: number | null
+}
+
+export interface ScheduledWorkout {
+  workoutId: number | null
+  scheduledWorkoutId: number | null
+  name: string
+  sport: string | null
+  durationSeconds: number | null
 }
 
 export interface ActivitySample {
