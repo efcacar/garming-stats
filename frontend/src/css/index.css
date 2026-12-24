@@ -215,3 +215,12 @@ html[data-theme="light"] .sidebar-user { background-color: rgb(255 255 255 / 0.9
   aside.bg-slate-900 { background-color: #121215; }
   html[data-theme="light"] aside.bg-slate-900 { background-color: #fff; }
 }
+
+/* iOS Safari zooms the page when a field with text smaller than 16px gets focus (and does not zoom back out, which is
+   also what an installed web app shows at launch if a field is focused). Keep pinch-zoom available, only fix the fields.
+   Unlayered on purpose: it must beat the utilities and `.field` that live in Tailwind layers. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px; }
+}
+/* No double-tap-to-zoom on controls/pages; pinch-zoom still works. */
+html { touch-action: manipulation; }

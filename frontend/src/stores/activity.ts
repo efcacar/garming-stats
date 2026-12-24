@@ -21,6 +21,8 @@ export function applyTheme(theme: ThemePreference) {
   themePref = theme
   resolvedTheme.value = theme === 'system' ? systemTheme() : theme
   document.documentElement.dataset.theme = resolvedTheme.value
+  // Browser / installed-app chrome follows the app's theme, not just the OS one.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme.value === 'light' ? '#f8fafc' : '#0c0c0f')
 }
 
 export function applyPrimaryColor(color: string) {
