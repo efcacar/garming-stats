@@ -112,6 +112,21 @@ public class IntegrationTests : IAsyncLifetime
     private static async Task<JsonNode> J(HttpResponseMessage r) => (await r.Content.ReadFromJsonAsync<JsonNode>())!;
 
     [Fact]
+    public async Task TodayWorkouts_ReturnsScheduledWorkoutSummariesFromGarmin()
+    {
+        var a = await f.NewUserAsync("workouts@example.com");
+        Assert.True((await a.PostAsJsonAsync("/api/garmin/connect", new { email = "garmin@example.com", password = "pw-garmin" })).IsSuccessStatusCode);
+        f.Garmin.ScheduledWorkoutsJson = """{"data":{"workoutScheduleSummariesScalar":[{"workoutId":123,"scheduledWorkoutId":456,"workoutName":"Easy run","workoutType":"RUNNING","estimatedDurationInSecs":1800,"scheduleDate":"2026-12-24"}]}}""";
+
+        var workouts = (await a.GetFromJsonAsync<JsonArray>("/api/workouts/today?date=2026-12-24"))!;
+
+        Assert.Single(workouts);
+        Assert.Equal("Easy run", workouts[0]!["name"]!.GetValue<string>());
+        Assert.Equal(1800, workouts[0]!["durationSeconds"]!.GetValue<double>());
+        Assert.Contains("/graphql-gateway/graphql", f.Garmin.Requests);
+    }
+
+    [Fact]
     public async Task FullFlow_ConnectSync_StoresPerUserAndEncrypted()
     {
         var a = await f.NewUserAsync("a@example.com");

@@ -10,6 +10,7 @@ public sealed class FakeGarminHandler : HttpMessageHandler
 {
     public readonly List<string> Requests = new();
     public List<long> ActivityIds { get; } = [1001, 1002];
+    public string ScheduledWorkoutsJson { get; set; } = """{"data":{"workoutScheduleSummariesScalar":[]}}""";
     /// <summary>Slows the per-activity detail download so tests can observe sync progress mid-run.</summary>
     public int DetailDelayMs { get; set; }
 
@@ -41,6 +42,8 @@ public sealed class FakeGarminHandler : HttpMessageHandler
             json = """<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="39.47" lon="-0.37"><ele>12.4</ele></trkpt><trkpt lat="39.48" lon="-0.38"><ele>13.4</ele></trkpt></trkseg></trk></gpx>""";
         else if (path.EndsWith("/gear-service/gear/filterGear"))
             json = "[]";
+        else if (path.EndsWith("/graphql-gateway/graphql"))
+            json = ScheduledWorkoutsJson;
         else if (path.Contains("/activity-service/activity/"))
             json = """{"summaryDTO":{"averageTemperature":18.5}}""";
         else if (path.EndsWith("/userprofile-service/socialProfile"))

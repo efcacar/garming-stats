@@ -100,7 +100,11 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
         finally { _refreshLock.Release(); }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string path, IReadOnlyDictionary<string, string>? query, CancellationToken ct)
+    private Task<HttpResponseMessage> SendAsync(string path, IReadOnlyDictionary<string, string>? query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, path, query, null, ct);
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query,
+        Func<HttpContent?>? contentFactory, CancellationToken ct)
     {
         if (path.Contains("..") || path.Contains('?') || path.Contains('#') || path.Contains('\\') || path.Contains("//"))
             throw new ArgumentException("Invalid API path.", nameof(path));
@@ -115,7 +119,7 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
             var refreshed = false;
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                using var req = new HttpRequestMessage(method, url) { Content = contentFactory?.Invoke() };
                 ApplyNativeHeaders(req);
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.DiToken);
                 var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
@@ -124,7 +128,7 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
                     resp.Dispose();
                     await RefreshAsync(ct);
                     refreshed = true;
-                    using var retry = new HttpRequestMessage(HttpMethod.Get, url);
+                    using var retry = new HttpRequestMessage(method, url) { Content = contentFactory?.Invoke() };
                     ApplyNativeHeaders(retry);
                     retry.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.DiToken);
                     resp = await http.SendAsync(retry, ct);
@@ -141,6 +145,18 @@ public sealed class GarminApi(HttpClient http, GarminTokens tokens, Func<GarminT
             catch (HttpRequestException) when (attempt < 2) { await Task.Delay(TimeSpan.FromSeconds(1 << attempt), ct); }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested && attempt < 2) { await Task.Delay(TimeSpan.FromSeconds(1 << attempt), ct); }
         }
+    }
+
+    /// <summary>POST returning parsed JSON. Empty (204/404) → null. Failures throw <see cref="GarminApiException"/>.</summary>
+    public async Task<JsonNode?> PostJsonAsync(string path, JsonNode body, CancellationToken ct = default)
+    {
+        using var resp = await SendAsync(HttpMethod.Post, path, null,
+            () => new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
+        if (resp.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return null;
+        if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new GarminAuthExpiredException();
+        if (!resp.IsSuccessStatusCode) throw new GarminApiException($"Garmin responded {(int)resp.StatusCode}.", resp.StatusCode);
+        var bodyText = await resp.Content.ReadAsStringAsync(ct);
+        return string.IsNullOrWhiteSpace(bodyText) ? null : JsonNode.Parse(bodyText);
     }
 
     /// <summary>GET returning parsed JSON. Empty (204/404) → null. Failures throw <see cref="GarminApiException"/>.</summary>

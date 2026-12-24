@@ -160,11 +160,14 @@ public static class GarminEndpoints
             try
             {
                 var day = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                var response = await api.GetJsonAsync("workout-service/schedule/workoutScheduleByPeriod",
-                    new Dictionary<string, string> { ["startDate"] = day, ["endDate"] = day }, ct);
-                if (response is null) return Results.Ok(Array.Empty<object>());
-                var workouts = GetWorkoutRows(response);
-                if (workouts is null) return Results.Json(new { error = "Garmin returned an unexpected workout schedule." }, statusCode: 502);
+                var response = await api.PostJsonAsync("graphql-gateway/graphql", new JsonObject
+                {
+                    ["query"] = $"query{{workoutScheduleSummariesScalar(startDate:\"{day}\", endDate:\"{day}\")}}",
+                }, ct);
+                if (response?["errors"] is JsonArray errors && errors.Count > 0)
+                    throw new GarminApiException("Garmin returned an error while loading the workout schedule.");
+                if (response?["data"]?["workoutScheduleSummariesScalar"] is not JsonArray workouts)
+                    return Results.Json(new { error = "Garmin returned an unexpected workout schedule." }, statusCode: 502);
 
                 var result = workouts.OfType<JsonObject>().Select(workout => new
                 {
@@ -277,15 +280,6 @@ public static class GarminEndpoints
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
     private static double? Num(JsonNode? n) => GarminNormalizer.Num(n);
     private static string? Str(JsonNode? n) => GarminNormalizer.Str(n);
-
-    private static JsonArray? GetWorkoutRows(JsonNode? response)
-    {
-        if (response is JsonArray rows) return rows;
-        if (response is not JsonObject obj) return null;
-        foreach (var key in new[] { "workouts", "scheduledWorkouts", "workoutSchedule", "workoutScheduleSummaries" })
-            if (obj[key] is JsonArray values) return values;
-        return null;
-    }
 
     private static async Task<IResult> SaveConnection(LoginResult result, Guid userId, AppDbContext db, ISecretProtector protector,
         IHttpClientFactory http, CancellationToken ct)
