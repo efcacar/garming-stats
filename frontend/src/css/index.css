@@ -236,3 +236,7 @@ html[data-theme="light"] .app-topbar { background-color: #fff; }
 @media (pointer: coarse) {
   body { background-attachment: scroll; }
 }
+
+/* The app shell never scrolls the document: scrolling happens inside the panes. A document that can scroll even a few px
+   (or rubber-band) makes iOS treat the top bar as content passing under the status bar and blur it. */
+html, body { overscroll-behavior: none; }

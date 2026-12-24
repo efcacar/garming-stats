@@ -16,7 +16,7 @@ onUnmounted(() => store.stopPolling())
 </script>
 
 <template>
-  <div class="flex h-dvh overflow-hidden md:pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+  <div class="fixed inset-0 flex overflow-hidden md:pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
     <div v-if="sidebarOpen" class="fixed inset-0 bg-black/50 z-30 md:hidden" @click="sidebarOpen = false" />
     <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
     <main class="flex-1 overflow-hidden flex flex-col min-w-0">
