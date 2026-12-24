@@ -7,6 +7,7 @@ import { api } from '../api/http'
 import { t } from '../i18n'
 import { formatDuration, formatPace, sportIcon, sportColor } from '../utils/formatters'
 import { daysAgo } from '../utils/date'
+import { isWrappedSeason, wrappedYear } from '../utils/wrappedSeason'
 import type { ScheduledWorkout } from '../types/garmin'
 import { useFitnessHistory } from '../composables/useFitnessHistory'
 import { useTrainingStreak } from '../composables/useTrainingStreak'
@@ -104,6 +105,17 @@ const radarOption = computed<EChartsOption>(() => {
   <EmptyState v-else-if="error || (activities.length === 0 && !workoutsLoading && !workoutsError && pendingTodayWorkouts.length === 0)" />
 
   <div v-else class="flex-1 overflow-y-auto bg-slate-950">
+    <router-link
+      v-if="isWrappedSeason() && activities.some(a => a.startTime.startsWith(String(wrappedYear())))" to="/wrapped"
+      class="flex items-center justify-between gap-4 px-6 py-3 text-white hover:brightness-110 transition"
+      style="background: linear-gradient(90deg, #4c1d95, #be185d)"
+    >
+      <span class="min-w-0">
+        <span class="block text-sm font-bold">{{ t('wr.banner.title', { year: wrappedYear() }) }}</span>
+        <span class="block text-xs opacity-80 truncate">{{ t('wr.banner.sub') }}</span>
+      </span>
+      <span class="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold">{{ t('wr.banner.cta') }} →</span>
+    </router-link>
     <div class="hero-bg relative overflow-hidden px-6 pt-7 pb-6">
       <div class="absolute top-0 left-1/4 w-96 h-48 rounded-full opacity-10 blur-3xl pointer-events-none" :style="{ background: tsbColor }" />
 

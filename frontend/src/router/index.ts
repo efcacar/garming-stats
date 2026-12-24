@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { isWrappedSeason } from '../utils/wrappedSeason'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -21,6 +22,7 @@ export const router = createRouter({
         { path: 'weight', component: () => import('../pages/Weight.vue') },
         { path: 'stats', component: () => import('../pages/Stats.vue') },
         { path: 'performance', component: () => import('../pages/PerformanceAnalysis.vue') },
+        { path: 'wrapped', name: 'wrapped', component: () => import('../pages/Wrapped.vue'), beforeEnter: () => (isWrappedSeason() ? true : '/') },
         { path: 'settings', component: () => import('../pages/Settings.vue') },
         { path: 'account', component: () => import('../pages/Account.vue') },
       ],

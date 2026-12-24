@@ -5,6 +5,7 @@ import { useToastStore } from '../stores/toast'
 import { useActivityStore } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
 import { t, dateTag } from '../i18n'
+import { isWrappedSeason } from '../utils/wrappedSeason'
 
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -15,7 +16,8 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 
-const NAV = [
+const WRAPPED_ITEM = { to: '/wrapped', labelKey: 'nav.wrapped', icon: 'M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4-6.2-4.6-6.2 4.6 2.4-7.4L2 9.4h7.6z' }
+const NAV_BASE = [
   { to: '/', labelKey: 'nav.dashboard', icon: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M9 22V12h6v10' },
   { to: '/activities', labelKey: 'nav.activities', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01' },
   { to: '/compare', labelKey: 'nav.compare', icon: 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5' },
@@ -32,6 +34,11 @@ const NAV = [
     icon: 'M12 9a3 3 0 100 6 3 3 0 000-6z M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z',
   },
 ]
+
+const NAV = computed(() => {
+  if (!isWrappedSeason()) return NAV_BASE
+  return [NAV_BASE[0], WRAPPED_ITEM, ...NAV_BASE.slice(1)]
+})
 
 function isActive(to: string) {
   if (to === '/') return route.path === '/'
